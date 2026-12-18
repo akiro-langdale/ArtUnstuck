@@ -1,0 +1,21 @@
+{
+  "name": "artunstuck",
+  "private": true,
+  "engines": {
+    "node": "24.24.0"
+  },
+  "packageManager": "npm@11.21.3",
+  "scripts": {
+    "build": "node prototype/build.cjs",
+    "check:build": "node prototype/build.cjs --check",
+    "test:db": "node prototype/check-db.cjs",
+    "test:browser": "node prototype/test.cjs",
+    "test:storage": "node prototype/check-storage.cjs",
+    "test:a11y": "node prototype/check-a11y.cjs",
+    "test": "npm run check:build && npm run test:db && npm run test:browser && npm run test:storage && npm run test:a11y"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "playwright": "1.66.1"
+  }
+}

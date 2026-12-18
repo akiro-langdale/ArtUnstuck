@@ -39,29 +39,52 @@ The app runs locally without an account or a server. It stores your current sess
 
 Leave a short next step when you finish. Home shows your most recent non-empty note with its exercise title. Reloading during the final question brings back the question and unfinished note.
 
-The app migrates the original journal and draft automatically. Each draft and journal entry has its own storage key. Browsers with Web Locks allow one tab at a time to edit a particular draft. Open Home in that tab to release it. If an exercise is missing, its saved note is available in Journal. When storage is blocked, changes last only in the open tab.
+The app migrates the original journal and draft automatically. Each draft and journal entry has its own storage key. Browsers with Web Locks allow one tab at a time to edit a particular draft. Open Home in that tab to release it. Without Web Locks, the app checks for changes before saving or deleting. Avoid editing the same draft simultaneously because those checks and writes are separate operations. If an exercise is missing, its saved note is available in Journal. When storage is blocked, changes last only in the open tab.
 
-Moving the HTML file, switching browsers or clearing browser data can make entries inaccessible. Select **Journal → Download journal · JSON** to keep a readable copy. Prototype 01 supports export only.
+After finishing, check the save status. If the entry could not be saved, keep the tab open and select **Retry saving** on the completion screen or in Journal. You can also download the journal with the pending entry before closing or reloading the tab.
+
+Moving the HTML file, switching browsers or clearing browser data can make entries inaccessible. Select **Journal → Download journal · JSON** to keep a readable copy. The backup includes journal entries and recovered notes. Unfinished sessions and preferences stay in the original browser.
+
+To restore a backup, open **Journal → Import journal · JSON** and choose a local file (up to 10 MB and 10,000 entries). Review the counts and select **Add entries**. Import works across both interface languages. It leaves drafts untouched and keeps notes from unavailable exercises.
+
+The app matches entries by ID. For older exports without IDs it compares the timestamp, exercise, mode, answer and note. Invalid rows or conflicting IDs stop the entire import before any writes. If storage fills up during a merge, free space and select **Retry import** or open the same file again. Entries already added will be skipped.
 
 ## Development
 
-Edit the [exercise catalog](prototype/catalog.js), [Russian translations](prototype/ru.js), [interface](prototype/page.html), [storage](prototype/storage.js) or [session logic](prototype/app.js). Rebuild the standalone file from the repository root with Node.js.
+Use Node.js 24.24.0 (see `.nvmrc`) with npm 11.21.3. Run these commands from the repository root. The lockfile pins Playwright 1.66.1. Installation requires network access. The browser tests open the standalone file offline.
 
 ```sh
-node prototype/build.cjs
+npm ci
+npx playwright install --only-shell chromium firefox webkit
+npm test
 ```
 
-Commit the rebuilt HTML alongside its source changes. The browser test requires the Playwright package and Microsoft Edge. Set `CHANNEL` to use another installed Chromium channel. Set `PREVIEW=1` to capture local screenshots.
+On Linux, add `--with-deps` to the install command to install browser system libraries. The [GitHub Actions workflow](.github/workflows/checks.yml) runs the same checks on Ubuntu and writes the local file results to the job summary.
 
-```sh
-node prototype/test.cjs
-```
+Edit the [exercise catalog](prototype/catalog.js), [Russian translations](prototype/ru.js), [interface](prototype/page.html), [storage](prototype/storage.js), [journal import](prototype/import.js) or [session logic](prototype/app.js). Run `npm run build` and commit the rebuilt HTML with source changes.
 
-The [SQLite schema](prototype/schema.sql) is an experiment for future installed builds. Run its in-memory checks with Node.js 24.
+| Command | What it checks |
+| --- | --- |
+| `npm run check:build` | Compares the standalone file byte for byte with the expected build without overwriting it. |
+| `npm run test:db` | Exercises the experimental [SQLite schema](prototype/schema.sql) in memory. |
+| `npm run test:browser` | Runs the full Chromium suite, including offline use, imports, multiple tabs and simulated storage quota errors. Set `CHANNEL=msedge` to use installed Edge or `PREVIEW=1` for screenshots. |
+| `npm run test:a11y` | Checks English and Russian keyboard navigation, focus, accessible names, theme changes, a 400-character note and 320 px layouts in Chromium. Runs axe-core on key screens. |
+| `npm run test:storage` | Opens a temporary HTML copy in Chromium, Firefox and WebKit. Checks Web Locks, reload, malformed journal data, renaming and restoring the original filename. |
 
-```sh
-node prototype/check-db.cjs
-```
+The accessibility checks use a reduced viewport to simulate keyboard space. Screen reader speech and a physical phone keyboard still require manual testing.
+
+### Local file compatibility
+
+These observations apply to the tested Windows profiles. A reload in the same profile does not guarantee persistence across browser restarts, private sessions or moves to another folder. Export before moving the file.
+
+| Browser engine | Web Locks | Journal after reload | After rename in the same folder |
+| --- | --- | --- | --- |
+| Chromium 161.0.8219.4 | Available | Visible | Visible |
+| Firefox 162.0.1 | Available | Visible | Visible |
+| Playwright WebKit 27.2 | Available | Visible | Visible |
+| Safari on macOS | Untested | Untested | Untested |
+
+Safari needs a separate check on macOS. Open a disposable copy, save a test note and reload. Open the same draft in two tabs and check whether the second tab warns that the draft is locked. Close both tabs, rename the copy in place and reopen it. Record the Safari version, whether the note appears and whether restoring the original name restores access.
 
 ## Repository conventions
 

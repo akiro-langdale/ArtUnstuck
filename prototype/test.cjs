@@ -3,10 +3,10 @@ const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 const assert=require('node:assert/strict');
 (async()=>{
- const browser=await chromium.launch({channel:process.env.CHANNEL||'msedge',headless:true});
+ const browser=await chromium.launch({channel:process.env.CHANNEL||undefined,headless:true});
  try {
  const p=await browser.newPage({offline:true,locale:"en-US"});
- p.setDefaultTimeout(4000);
+ p.setDefaultTimeout(10000);
  const errors=[];
  p.on('pageerror',e=>errors.push(String(e)));
  p.on('request',r=>{if(r.url().startsWith('http'))errors.push(r.url())});
@@ -35,7 +35,9 @@ const assert=require('node:assert/strict');
  await p.locator('nav').getByText('Journal').click();
  assert.equal(await p.locator('.entry p').last().textContent(),note);
  const [download]=await Promise.all([p.waitForEvent('download'),hit('Download journal · JSON')]);
- const [entry]=JSON.parse(require('node:fs').readFileSync(await download.path(),'utf8'));
+ const backup=require('node:fs').readFileSync(await download.path());
+ const [entry]=JSON.parse(backup);
+ await checkImport(browser,p.url(),backup);
  assert.equal(entry.note,note);
  assert.equal(entry.title,'Who lives in this blob?');
  assert.equal(entry.variant,'Challenge');
@@ -114,6 +116,9 @@ const assert=require('node:assert/strict');
  assert.equal(await heading(),chosen);
  await checkStorage(browser,p.url());
  await checkRussian(browser,p.url());
+ await checkIntegrity(browser,p.url());
+ await checkMigration(browser,p.url());
+ for(const locale of ['en-US','ru-RU'])await checkRetry(browser,p.url(),locale);
  assert.deepEqual(errors,[]);
  console.log('OK: offline file, widths, resume, timer, notes, export, delete, 18 sessions x 3 modes, low-energy choices, 8 sketch ideas');
  }finally{await browser.close()}
@@ -122,7 +127,7 @@ const assert=require('node:assert/strict');
 const click=(page,name)=>page.getByRole('button',{name,exact:true}).click();
 async function checkStorage(browser,url){
  const context=await browser.newContext({offline:true,locale:'en-US'});
- context.setDefaultTimeout(4000);
+ context.setDefaultTimeout(10000);
  const a=await context.newPage();
  const b=await context.newPage();
  await Promise.all([a.goto(url),b.goto(url)]);
@@ -189,7 +194,7 @@ async function checkStorage(browser,url){
  assert.equal(await a.locator('textarea').inputValue(),'draft text');
  await context.close();
  const privatePage=await browser.newPage({offline:true,locale:'fr-FR'});
- privatePage.setDefaultTimeout(4000);
+ privatePage.setDefaultTimeout(10000);
  await privatePage.addInitScript(()=>{
   Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Denied','SecurityError')}});
  });
@@ -205,7 +210,7 @@ async function checkStorage(browser,url){
 }
 async function checkRussian(browser,url){
  const page=await browser.newPage({offline:true,locale:'ru-RU',colorScheme:'dark',viewport:{width:320,height:780}});
- page.setDefaultTimeout(4000);
+ page.setDefaultTimeout(10000);
  await page.goto(url);
  await page.locator('h1').waitFor();
  const root=page.locator('html');
@@ -238,4 +243,240 @@ async function checkRussian(browser,url){
  assert.equal(await page.locator('.reminder p').innerText(),'Нарисовать тень');
  await page.close();
  console.log('OK: Russian catalog and reminder, 320px layout, theme switching and persistence');
+}
+
+async function checkIntegrity(browser,url){
+ const context=await browser.newContext({offline:true,locale:'en-US'});
+ context.setDefaultTimeout(10000);
+ await context.addInitScript(()=>Object.defineProperty(navigator,'locks',{value:undefined}));
+ const [a,b]=await Promise.all([context.newPage(),context.newPage()]);
+ await a.goto(url);
+ await a.evaluate(()=>{
+  localStorage.setItem('artunstuck:2:item:existing',JSON.stringify({id:'echo',phase:'draft',step:0}));
+  const write=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(key,value){
+   if(key.endsWith(':theme'))throw new DOMException('Full','QuotaExceededError');
+   write.call(this,key,value);
+  };
+ });
+ await a.selectOption('#theme','dark');
+ await click(a,'Home');
+ await b.goto(url);
+ for(const page of [a,b])await click(page,'Resume →');
+ await click(b,'Next →');
+ a.once('dialog',d=>d.accept());
+ await click(a,'Discard session');
+ await click(a,'Resume →');
+ await a.getByText('Step 2 of 3').waitFor();
+ await click(b,'Finish now');
+ await b.locator('textarea').fill('keep this');
+ await click(b,'Skip question');
+ await click(a,'Next →');
+ await click(a,'Journal');
+ assert.equal(await a.locator('.entry p').last().innerText(),'keep this');
+ await a.reload();
+ assert.equal(await a.locator('.reminder p').innerText(),'keep this');
+ assert.equal(await a.getByText('Resume →').count(),0);
+ await click(a,'Home');
+ await click(a,'Start drawing →');
+ await click(a,'Finish now');
+ await a.locator('textarea').fill('pending result');
+ await b.reload();
+ await b.locator('textarea').waitFor();
+ await a.evaluate(()=>{
+  const write=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(key,value){
+   if(key.includes(':entry:')){
+    Storage.prototype.setItem=write;
+    throw new DOMException('Full','QuotaExceededError');
+   }
+   write.call(this,key,value);
+  };
+ });
+ await click(a,'Skip question');
+ await b.locator('textarea').fill('other result');
+ await click(b,'Skip question');
+ await click(a,'Retry saving');
+ await click(a,'Retry saving');
+ await a.reload();
+ await click(a,'Journal');
+ assert.deepEqual((await a.locator('.entry p:last-of-type').allInnerTexts()).sort(),
+  ['keep this','other result','pending result']);
+ await context.close();
+ console.log('OK: stale edits and discard without Web Locks, v2 draft, settings quota');
+}
+async function checkMigration(browser,url){
+ const page=await browser.newPage({offline:true,locale:'en-US'});
+ page.setDefaultTimeout(10000);
+ await page.addInitScript(()=>{
+  const write=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(key,value){
+   if(sessionStorage.fail && key.startsWith('artunstuck:2:draft:'))
+    throw new DOMException('Full','QuotaExceededError');
+   write.call(this,key,value);
+  };
+ });
+ await page.goto(url);
+ await page.locator('h1').waitFor();
+ await page.evaluate(()=>{
+  localStorage.setItem('artunstuck:2:item:legacy-0',JSON.stringify({id:'echo',note:'original'}));
+  localStorage.setItem('artunstuck:2:item:legacy-run',JSON.stringify({id:'echo',phase:'draft',note:'original draft'}));
+  sessionStorage.fail='yes';
+ });
+ const seed=async note=>{
+  await page.evaluate(note=>localStorage.setItem('artunstuck:demo:1',JSON.stringify({
+   log:[{id:'echo',note},{id:'echo',note:'original'}],run:{id:'echo',note:note+' draft'}
+  })),note);
+  await page.reload();
+  await page.locator('h1').waitFor();
+ };
+ await seed('first');
+ assert.ok(await page.evaluate(()=>localStorage.getItem('artunstuck:demo:1')));
+ await page.evaluate(()=>sessionStorage.clear());
+ await page.reload();
+ await page.locator('h1').waitFor();
+ assert.equal(await page.evaluate(()=>localStorage.getItem('artunstuck:demo:1')),null);
+ await seed('second');
+ await seed('first');
+ assert.deepEqual(await page.evaluate(()=>[...refresh(),...state.log].map(r=>r.note).sort()),
+  ['first','first draft','original','original draft','second','second draft']);
+ await page.close();
+ console.log('OK: interrupted migration, repeated snapshots and previous legacy IDs');
+}
+async function checkRetry(browser,url,locale){
+ const ru=locale==='ru-RU';
+ const page=await browser.newPage({offline:true,locale});
+ page.setDefaultTimeout(10000);
+ await page.goto(url);
+ await click(page,ru?'Начать рисовать →':'Start drawing →');
+ await click(page,ru?'Завершить сейчас':'Finish now');
+ await page.evaluate(()=>{
+  const write=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(key,value){
+   if(!window.allowWrites)throw new DOMException('Full','QuotaExceededError');
+   write.call(this,key,value);
+  };
+ });
+ await page.locator('textarea').fill('retry me');
+ await click(page,ru?'Набросок готов':'I made a sketch');
+ const status=page.locator('main [role=status]');
+ assert.match(await status.innerText(),ru?/не сохранена/:/Not saved/);
+ const retry=ru?'Повторить сохранение':'Retry saving';
+ await click(page,retry);
+ assert.match(await status.innerText(),ru?/не сохранена/:/Not saved/);
+ if(ru)await page.locator('nav').getByText('Журнал').click();
+ await page.evaluate(()=>window.allowWrites=true);
+ await click(page,retry);
+ if(!ru)assert.match(await status.innerText(),/Saved to your journal/);
+ await page.reload();
+ assert.equal(await page.locator('.reminder p').innerText(),'retry me');
+ await page.locator('nav').getByText(ru?'Журнал':'Journal').click();
+ assert.equal(await page.locator('.entry').count(),1);
+ await page.close();
+ console.log('OK: quota and retry',locale);
+}
+
+async function checkImport(browser,url,backup){
+ const page=await browser.newPage({offline:true,locale:'ru-RU',viewport:{width:320,height:780}});
+ page.setDefaultTimeout(10000);
+ const errors=[];
+ page.on('pageerror',error=>errors.push(String(error)));
+ await page.goto(url);
+ const back=()=>click(page,'Вернуться в журнал');
+ const add=()=>click(page,'Добавить записи');
+ const status=()=>page.locator('main [role=status]').innerText();
+ const snapshot=()=>page.evaluate(()=>Object.entries(localStorage).sort());
+ const upload=async data=>{
+  const chooser=page.waitForEvent('filechooser');
+  await click(page,'Импорт журнала · JSON');
+  await (await chooser).setFiles({name:'journal.json',mimeType:'application/json',
+   buffer:Buffer.isBuffer(data)?data:Buffer.from(JSON.stringify(data))});
+  await page.locator('#importActions').waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ };
+ await click(page,'Журнал');
+ await upload(backup);
+ assert.match(await status(),/Новых записей: 1/);
+ assert.deepEqual(await snapshot(),[]);
+ await back();
+ assert.deepEqual(await snapshot(),[]);
+ await upload(backup);
+ await add();
+ assert.match(await status(),/Добавлено: 1/);
+ await page.reload();
+ assert.equal(await page.locator('.reminder p').innerText(),'<i>Test</i>');
+ await click(page,'Начать рисовать →');
+ await click(page,'Завершить сейчас');
+ await page.locator('textarea').fill('черновик');
+ await click(page,'Журнал');
+ const before=await snapshot();
+ const draft=before.find(([key])=>key.includes(':draft:'));
+ const [entry]=JSON.parse(backup);
+ const old={id:'retired',mode:1,answer:2,note:'<b>unknown</b>',date:'2025-03-01T10:00:00Z'};
+ const legacyCopy={...entry,entryId:undefined};
+ await upload([entry,legacyCopy]);
+ assert.match(await status(),/Новых записей: 0. Повторов: 2/);
+ await back();
+ for(const bad of [Buffer.from('{'),{},Buffer.alloc(10*1024*1024+1),
+  ...[{date:'2025-02-29T00:00:00Z'},{note:3},{note:'x'.repeat(401)},{mode:3},{answer:'1'},
+   {phase:'draft'},{entryId:entry.entryId},{entryId:JSON.parse(draft[1]).entryId}]
+   .map(fields=>[old,{...old,...fields}])]){
+  await upload(bad);
+  assert.equal(await page.getByText('Добавить записи').count(),0);
+  assert.deepEqual(await snapshot(),before);
+  await back();
+ }
+ const another={...old,id:'echo',note:'second',entryId:'other-id'};
+ const batch=[old,old,another,legacyCopy];
+ await upload(batch);
+ assert.match(await status(),/Новых записей: 2. Повторов: 2. Ошибок: 0/);
+ await page.evaluate(()=>{
+  const write=Storage.prototype.setItem;
+  let writes=0;
+  Storage.prototype.setItem=function(key,value){
+   if(key.includes(':entry:') && ++writes===2){
+    Storage.prototype.setItem=write;
+    throw new DOMException('Full','QuotaExceededError');
+   }
+   write.call(this,key,value);
+  };
+ });
+ await add();
+ assert.match(await status(),/Добавлено: 1. Импорт остановлен/);
+ await click(page,'Повторить импорт');
+ assert.match(await status(),/Добавлено: 1/);
+ await back();
+ assert.equal(await page.locator('.entry').count(),3);
+ assert.equal(await page.locator('.entry b').count(),0);
+ assert.equal(await page.getByText('<b>unknown</b>').count(),1);
+ await upload(batch);
+ assert.match(await status(),/Новых записей: 0. Повторов: 4/);
+ await back();
+ await upload([entry,{...another,entryId:'new-id',note:'third'}]);
+ await page.evaluate(id=>localStorage.removeItem('artunstuck:2:entry:'+id),entry.entryId);
+ await add();
+ assert.match(await status(),/Новых записей: 2/);
+ await back();
+ assert.equal(await page.locator('.entry').count(),2);
+ assert.deepEqual((await snapshot()).find(([key])=>key.includes(':draft:')),draft);
+ await page.reload();
+ assert.equal(await page.locator('textarea').inputValue(),'черновик');
+ const source=(await snapshot()).find(([key])=>key.includes(':entry:imported-'));
+ const english=await browser.newPage({offline:true,locale:'en-US'});
+ english.setDefaultTimeout(10000);
+ await english.goto(url);
+ await click(english,'Journal');
+ await english.locator('#backup').setInputFiles({name:'legacy.json',mimeType:'application/json',
+  buffer:Buffer.from(JSON.stringify([old,old]))});
+ await english.getByText('New entries: 1. Duplicates: 1.',{exact:false}).waitFor();
+ await click(english,'Add entries');
+ assert.equal(await english.evaluate(key=>localStorage.getItem(key),source[0]),source[1]);
+ await click(english,'Back to journal');
+ await english.locator('#backup').setInputFiles({name:'modern.json',mimeType:'application/json',
+  buffer:Buffer.from(JSON.stringify([{...old,entryId:'modern'}]))});
+ await english.getByText('New entries: 0. Duplicates: 1.',{exact:false}).waitFor();
+ await english.close();
+ assert.deepEqual(errors,[]);
+ await page.close();
+ console.log('OK: EN to RU import, preview, validation, duplicate detection, quota retry, draft preservation');
 }

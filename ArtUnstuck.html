@@ -16,12 +16,16 @@ header{border-bottom:1px solid var(--ink)}
 main{padding:42px 0;min-height:67vh;outline:none}
 footer{border-top:1px solid var(--rule);font-size:14px;color:#565968}
 h1,h2,p{margin:0 0 16px}
+:focus-visible{scroll-margin:10px}
 h1{font:normal clamp(38px,5.7vw,72px)/1.04 Georgia,serif;letter-spacing:-.05em;text-wrap:balance}
 h2{font-size:21px;letter-spacing:-.5px}
 button,input,textarea,a{font:inherit;color:inherit}
 button,a{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:transparent;border:1px solid transparent;padding:10px 16px;border-radius:14px;font-weight:600;min-height:44px;font-size:16px}
 button:hover,a:hover{background:#e8e7df}
-button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #d05527;outline-offset:3px}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,h1:focus-visible,h2:focus-visible,.step:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.on{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
+:root{--control:#717586}
+[data-tone=dark]{--control:#949bb3}
 .on,.on:hover{background:#e1e4ff;color:#2434a2}
 .cta,.cta:hover{background:var(--blue);color:white;padding:14px 23px;font-size:18px}
 .cta:hover{background:#283696}
@@ -41,8 +45,12 @@ small,.meta{display:block;color:#575c70;font-size:14px;font-weight:500}
 .step{font:normal clamp(25px,3vw,34px)/1.25 Georgia,serif;letter-spacing:-.02em}
 .note{padding:14px 16px;background:#fff0cd;border-radius:10px;margin:18px 0}
 .space{justify-content:space-between}
-input,textarea{width:100%;padding:12px;border:1px solid #aaaba9;border-radius:10px;background:white;margin:8px 0 16px}
-textarea{resize:vertical}
+input,textarea{width:100%;padding:12px;border:1px solid var(--control);border-radius:10px;background:white;margin:8px 0 16px}
+textarea::placeholder{color:var(--ink);opacity:.75}
+textarea{resize:vertical;min-height:7em;scroll-margin-block:16px;margin-bottom:4px}
+#remaining{text-align:right;margin-bottom:16px}
+.row>*{min-width:0;max-width:100%}
+.step,time,.meta{overflow-wrap:anywhere}
 time{font-size:26px;font-variant-numeric:tabular-nums}
 hr{border:0;border-top:1px solid var(--rule);margin:24px 0}
 .bad{color:var(--rust)}
@@ -58,7 +66,7 @@ hr{border:0;border-top:1px solid var(--rule);margin:24px 0}
  main{padding:25px 0}.row{gap:5px}
 }
 @media(max-width:370px){.hero svg{display:none}.hero h1{max-width:none}.grid{grid-template-columns:1fr}}
-select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:8px;min-height:44px}
+select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--control);border-radius:10px;padding:8px;min-height:44px}
 .theme{display:flex;align-items:center;gap:8px;font-size:15px}
 .reminder{margin:0 0 28px;overflow-wrap:anywhere}
 .reminder p,.entry p{white-space:pre-wrap}
@@ -84,7 +92,7 @@ h1,button,.hero>div{min-width:0;overflow-wrap:anywhere}
  .hero .meta{max-width:68%}
  .hero h1{font-size:clamp(28px,6vw,42px)}
 }
-@media(max-width:370px){.hero .meta{max-width:none}}
+@media(max-width:370px){.hero .meta{max-width:none}.logo{font-size:21px}}
 </style>
 <header><button class="logo" onclick="home()">Art<span>Unstuck</span></button>
 <nav><button onclick="home()">Home</button><button onclick="library()">Exercises</button><button onclick="journal()">Journal</button></nav>
@@ -409,18 +417,19 @@ if(lang==='ru'){
 
 const prefix = 'artunstuck:2:';
 const legacyKey = 'artunstuck:demo:1';
-const records = new Map();
-let temporary = false;
+const pending = new Map();
+const versions = new WeakMap();
+let activeVersion = null;
 let activeId = null;
 const state = {mode:0, run:null, log:[]};
 
 function storageWarning(message){
  const status = document.querySelector('#warning');
+ if(!status.hidden && status.textContent===message)return;
  status.textContent = message;
  status.hidden = false;
 }
 function useMemory(){
- temporary = true;
  storageWarning(tr('Storage unavailable. Changes last only in this tab. Download your journal before closing it.',
   'Хранилище недоступно. Изменения останутся только в этой вкладке. Скачайте журнал перед закрытием.'));
 }
@@ -430,7 +439,9 @@ function readSetting(name){
 }
 function writeSetting(name,value){
  try { localStorage.setItem(prefix+name,value) }
- catch { useMemory() }
+ catch {
+  storageWarning(tr('This preference could not be saved.', 'Не удалось сохранить настройку.'));
+ }
 }
 function validIndex(value,last){
  return Number.isInteger(value) && value>=0 && value<=last ? value : 0;
@@ -452,74 +463,195 @@ function normalize(data, entryId){
  const answer = [0,1,2,3].includes(data.answer) ? data.answer : 3;
  return {...base,answer,recovered:!!data.recovered};
 }
-function put(record){
- records.set(record.entryId,record);
- if(!temporary)writeSetting('item:'+record.entryId,JSON.stringify(record));
+// A completed entry always wins over a leftover draft. Read v2 items in place.
+function current(id){
+ for(const type of ['entry','draft','item']){
+  const key=prefix+type+':'+id;
+  const raw=localStorage.getItem(key);
+  if(raw!==null)return {key,raw};
+ }
+ return null;
 }
-function erase(id){
- records.delete(id);
- if(!temporary){
-  try { localStorage.removeItem(prefix+'item:'+id) }
-  catch { useMemory() }
+function same(a,b){
+ return a?.key===b?.key && a?.raw===b?.raw;
+}
+function changed(){
+ storageWarning(tr('This session changed in another tab. Check Home before continuing.',
+  'Занятие изменилось в другой вкладке. Проверьте его на главной.'));
+}
+function cleanup(id,currentKey){
+ // Remove only formats superseded by this key, in oldest-first order.
+ for(const type of ['item','draft']){
+  const key=prefix+type+':'+id;
+  if(key===currentKey)break;
+  if(localStorage.getItem(key)!==null)localStorage.removeItem(key);
  }
 }
-function migrate(){
- let raw;
- try { raw = localStorage.getItem(legacyKey) }
- catch { useMemory(); return }
- if(!raw)return;
+function persist(record,expected){
+ const id=record.entryId;
+ const key=prefix+(record.phase?'draft:':'entry:')+id;
+ const raw=JSON.stringify(record);
  try {
-  const old = JSON.parse(raw);
-  if(!old || !Array.isArray(old.log))throw new Error('Invalid journal');
-  const entries = old.log;
-  entries.forEach((item,index)=>{
-   if(item)put(normalize(item,'legacy-'+index));
-  });
-  if(old.run)put(normalize({...old.run,mode:old.mode,phase:'draft'},'legacy-run'));
-  writeSetting('mode',validIndex(old.mode,2));
-  // Retire the old snapshot only once every record has been written.
-  if(!temporary)localStorage.removeItem(legacyKey);
- } catch { damaged() }
+  if(!same(current(id),expected)){
+   changed();
+   return 'conflict';
+  }
+  localStorage.setItem(key,raw);
+ } catch {
+  pending.set(id,{record,expected});
+  useMemory();
+  return 'pending';
+ }
+ pending.delete(id);
+ versions.set(record,{key,raw});
+ try { cleanup(id,key) } catch { damaged() }
+ return 'saved';
+}
+function erase(record,expected){
+ const id=record.entryId;
+ try {
+  if(!same(current(id),expected))return changed();
+  if(expected){
+   cleanup(id,expected.key);
+   localStorage.removeItem(expected.key);
+  }
+  pending.delete(id);
+ } catch {
+  if(!expected)pending.delete(id);
+  else storageWarning(tr('Could not delete this item. Try again.','Не удалось удалить запись. Попробуйте ещё раз.'));
+ }
 }
 function damaged(){
  storageWarning(tr('Some saved data could not be read. The original data is still in this browser.',
  'Часть данных не удалось прочитать. Исходные данные сохранены в браузере.'));
 }
-function refresh(){
- if(!temporary){
+function decode(version,id){
+ const value=JSON.parse(version.raw);
+ if(!value || typeof value!=='object' || Array.isArray(value))throw new Error('Invalid item');
+ const item=normalize(value,id);
+ versions.set(item,version);
+ return item;
+}
+async function contentId(namespace,content){
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(content));
+ return namespace+'-'+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+}
+// Earlier builds assigned IDs by position. Match their contents even after a reorder.
+function previousImports(){
+ const counts=new Map();
+ for(const key of Object.keys(localStorage)){
+  if(!key.startsWith(prefix))continue;
+  const match=/^(?:entry|draft|item):(legacy-(?:run|\d+))$/.exec(key.slice(prefix.length));
+  if(!match)continue;
+  const version=current(match[1]);
+  if(version?.key!==key)continue;
   try {
-   const items = Object.keys(localStorage).filter(key=>key.startsWith(prefix+'item:'));
-   const loaded = new Map();
-   for(const key of items){
-    const id = key.slice((prefix+'item:').length);
-    const raw = localStorage.getItem(key);
-    if(!raw)continue;
-    try { loaded.set(id,normalize(JSON.parse(raw),id)) }
-    catch { damaged() }
-   }
-   records.clear();
-   loaded.forEach((item,id)=>records.set(id,item));
-  } catch { useMemory() }
+   const content=JSON.stringify(decode(version,''));
+   counts.set(content,(counts.get(content)||0)+1);
+  } catch { damaged() }
  }
- const sorted = [...records.values()].sort((a,b)=>b.date.localeCompare(a.date));
- state.log = sorted.filter(item=>!item.phase);
+ return counts;
+}
+async function migrate(){
+ let raw;
+ try { raw=localStorage.getItem(legacyKey) }
+ catch { useMemory(); return }
+ if(raw===null)return;
+ try {
+  const old=JSON.parse(raw);
+  if(!Array.isArray(old.log))throw new Error('Invalid journal');
+  const counts=new Map();
+  const previous=previousImports();
+  const items=[...old.log];
+  if(old.run)items.push({...old.run,mode:old.mode,phase:'draft'});
+  for(const item of items){
+   if(!item || typeof item!=='object' || Array.isArray(item))throw new Error('Invalid item');
+   const record=normalize(item,'');
+   // Use original timer values so expiration cannot change the identity on retry.
+   const content=JSON.stringify([record.id,record.mode,record.note,record.date,
+    item.phase || '',item.phase?[item.step,item.left,item.end]:record.answer]);
+   const occurrence=counts.get(content)||0;
+   counts.set(content,occurrence+1);
+   const normalized=JSON.stringify(record);
+   if(previous.get(normalized)){
+    previous.set(normalized,previous.get(normalized)-1);
+    continue;
+   }
+   const id=await contentId('legacy',JSON.stringify([content,occurrence]));
+   const existing=current(id);
+   if(existing){
+    decode(existing,id);
+    continue;
+   }
+   record.entryId=id;
+   const key=prefix+(record.phase?'draft:':'entry:')+id;
+   localStorage.setItem(key,JSON.stringify(record));
+  }
+  if(readSetting('mode')===null)writeSetting('mode',validIndex(old.mode,2));
+  if(localStorage.getItem(legacyKey)===raw)localStorage.removeItem(legacyKey);
+ } catch {
+  storageWarning(tr('Migration incomplete. Original data retained. Reload to retry.',
+   'Перенос не завершён. Исходные данные сохранены. Обновите страницу для повтора.'));
+ }
+}
+function refresh(){
+ const loaded=new Map();
+ let readable=true;
+ try {
+  const ids=new Set();
+  for(const key of Object.keys(localStorage)){
+   if(!key.startsWith(prefix))continue;
+   const match=/^(?:entry|draft|item):(.+)$/.exec(key.slice(prefix.length));
+   if(match)ids.add(match[1]);
+  }
+  for(const id of ids){
+   const version=current(id);
+   if(!version)continue;
+   try { loaded.set(id,decode(version,id)) }
+   catch { damaged() }
+  }
+ } catch { readable=false; useMemory() }
+ for(const [id,{record,expected}] of pending){
+  const existing=loaded.get(id);
+  if(readable && !same(versions.get(existing),expected)){
+   changed();
+   pending.delete(id);
+   // Keep an unsaved result available for export and retry under its own ID.
+   if(!record.phase){
+    const copy={...record,entryId:crypto.randomUUID()};
+    pending.set(copy.entryId,{record:copy,expected:null});
+   }
+   continue;
+  }
+  versions.set(record,expected);
+  loaded.set(id,record);
+ }
+ const sorted=[...loaded.values()].sort((a,b)=>b.date.localeCompare(a.date));
+ state.log=sorted.filter(item=>!item.phase);
  return sorted.filter(item=>item.phase);
 }
 function selectDraft(draft){
- state.run = draft ? {...draft} : null;
- activeId = draft?.entryId ?? null;
- if(draft)state.mode = draft.mode;
+ state.run=draft ? {...draft} : null;
+ activeId=draft?.entryId ?? null;
+ activeVersion=versions.get(draft) ?? null;
+ if(draft)state.mode=draft.mode;
 }
 function save(){
- if(!state.run)return;
- Object.assign(state.run,{mode:state.mode,date:new Date().toISOString()});
- put({...state.run});
+ if(!state.run)return false;
+ Object.assign(state.run,{mode:state.mode,date:new Date().toISOString(),revision:crypto.randomUUID()});
+ const record={...state.run};
+ const result=persist(record,activeVersion);
+ if(result==='conflict'){
+  home();
+  return false;
+ }
+ if(result==='saved')activeVersion=versions.get(record);
+ return true;
 }
-function initialize(){
- migrate();
- state.mode = validIndex(Number(readSetting('mode')),2);
- const drafts = refresh();
- selectDraft(drafts[0]);
+async function initialize(){
+ await migrate();
+ state.mode=validIndex(Number(readSetting('mode')),2);
+ selectDraft(refresh()[0]);
 }
 
 const theme=document.querySelector('#theme');
@@ -540,19 +672,160 @@ theme.onchange=()=>{
 };
 darkMedia.addEventListener('change',applyTheme);
 applyTheme();
+const backupLimit=10*1024*1024;
+
+function validBackupDate(date){
+ if(typeof date!=='string')return false;
+ if(!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(date))return false;
+ const day=date.slice(0,10);
+ return Number.isFinite(Date.parse(date)) && new Date(day).toISOString().startsWith(day+'T');
+}
+function backupEntry(row){
+ if(!row || typeof row!=='object' || Array.isArray(row) || 'phase' in row)return null;
+ const {entryId,id,note,mode,answer,date,recovered=false}=row;
+ if(typeof id!=='string' || !id.trim() || id.length>256 ||
+    typeof note!=='string' || note.length>400 ||
+    ![0,1,2].includes(mode) || ![0,1,2,3].includes(answer) ||
+    typeof recovered!=='boolean')return null;
+ if(entryId!==undefined && (typeof entryId!=='string' || !/^[a-zA-Z0-9_.-]{1,128}$/.test(entryId)))return null;
+ // Migrated notes may have no known date. Never invent one.
+ if(!validBackupDate(date) && !(date==='' && (recovered || entryId?.startsWith('legacy-'))))return null;
+ for(const field of ['title','variant','outcome']){
+  if(field in row && typeof row[field]!=='string')return null;
+ }
+ return {entryId,id,note,mode,answer,date,recovered};
+}
+function signature(entry){
+ const {date,id,mode,answer,note}=entry;
+ return JSON.stringify([date?Date.parse(date):null,id,mode,answer,note]);
+}
+function importPlan(rows){
+ const drafts=refresh();
+ const byId=new Map([...drafts,...state.log].map(item=>[item.entryId,item]));
+ const contents=new Set(state.log.map(signature));
+ const legacy=new Set(state.log.filter(x=>x.entryId.startsWith('imported-')).map(signature));
+ const additions=[];
+ let duplicates=0,errors=0;
+ // Prefer IDs when both export formats occur in the same file.
+ for(const row of [...rows.filter(x=>x?.entryId),...rows.filter(x=>!x?.entryId)]){
+  if(!row){errors++;continue}
+  const key=signature(row);
+  const id=row.entryId || row.generatedId;
+  const existing=byId.get(id);
+  if(existing){
+   if(existing.phase || signature(existing)!==key || !!existing.recovered!==row.recovered)errors++;
+   else duplicates++;
+   continue;
+  }
+  if(current(id)){errors++;continue}
+  if(row.entryId?legacy.has(key):contents.has(key)){duplicates++;continue}
+  additions.push(row);
+  byId.set(id,row);
+  contents.add(key);
+ }
+ return {additions,duplicates,errors};
+}
+function importScreen(message){
+ show(`<section class="sheet"><h1>${tr('Import journal','Импорт журнала')}</h1>
+ <p role="status">${message}</p><div class="row" id="importActions">
+ ${btn(tr('Back to journal','Вернуться в журнал'),'journal()','out')}</div></section>`,2);
+}
+function importAction(label,action){
+ const button=document.createElement('button');
+ button.className='cta';
+ button.textContent=label;
+ button.onclick=action;
+ document.querySelector('#importActions').prepend(button);
+ button.setAttribute('aria-describedby','screen-status');
+ button.focus();
+}
+async function readBackup(input){
+ const file=input.files[0];
+ if(!file)return;
+ if(file.size>backupLimit)return importScreen(tr('Choose a JSON file up to 10 MB.','Выберите файл JSON до 10 МБ.'));
+ let rows;
+ try {
+  rows=JSON.parse(await file.text());
+  if(!Array.isArray(rows) || rows.length>10000)throw new Error('Invalid journal');
+ } catch {
+  if(input.isConnected)importScreen(tr('Expected a JSON array with up to 10,000 journal entries.',
+   'Нужен массив JSON, содержащий до 10 000 записей журнала.'));
+  return;
+ }
+ const entries=rows.map(backupEntry);
+ // Independent restores of the same original export should produce the same IDs.
+ try {
+  for(let i=0;i<entries.length;i+=100){
+   if(!input.isConnected)return;
+   await Promise.all(entries.slice(i,i+100).map(async row=>{
+    if(row && !row.entryId)row.generatedId=await contentId('imported',signature(row));
+   }));
+  }
+ } catch {
+  if(input.isConnected)importScreen(tr('Could not identify older entries in this browser.',
+   'Браузер не смог определить идентификаторы старых записей.'));
+  return;
+ }
+ if(input.isConnected)reviewBackup(entries);
+}
+function reviewBackup(rows,approved){
+ let added=0;
+ try {
+  const {additions,duplicates,errors}=importPlan(rows);
+  const count=additions.length;
+  const summary=tr(`New entries: ${count}. Duplicates: ${duplicates}. Errors: ${errors}.`,
+   `Новых записей: ${count}. Повторов: ${duplicates}. Ошибок: ${errors}.`);
+  if(errors)return importScreen(summary+' '+tr(
+   'Nothing imported. Check the fields, dates and conflicting IDs.',
+   'Импорт отменён. Проверьте поля, даты и совпадающие идентификаторы.'));
+  if(!count)return importScreen(summary+' '+tr('Nothing to add.','Добавлять нечего.'));
+  if(!approved || additions.some(row=>!approved.has(row))){
+   importScreen(summary+' '+tr('Existing entries and drafts will stay as they are.',
+    'Существующие записи и черновики останутся без изменений.'));
+   return importAction(tr('Add entries','Добавить записи'),()=>reviewBackup(rows,new Set(additions)));
+  }
+  // Write only new journal keys. Retry scans the journal again after a partial write.
+  for(const row of additions){
+   const {generatedId,...entry}=row;
+   if(!entry.entryId)entry.entryId=generatedId;
+   if(current(entry.entryId))throw new Error('Journal changed');
+   localStorage.setItem(prefix+'entry:'+entry.entryId,JSON.stringify(entry));
+   added++;
+  }
+  importScreen(tr(`Added: ${added}. Duplicates skipped: ${duplicates}.`,
+   `Добавлено: ${added}. Пропущено повторов: ${duplicates}.`));
+ } catch {
+  importScreen(tr(`Added: ${added}. Import stopped. Check browser storage and retry.`,
+   `Добавлено: ${added}. Импорт остановлен. Проверьте доступ и свободное место в браузере.`));
+  importAction(tr('Retry import','Повторить импорт'),()=>reviewBackup(rows,approved));
+ }
+}
+
 const view=document.querySelector('#view');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const get=id=>cards.find(c=>c.id===id) || ideas.find(c=>c.id===id);
 const btn=(label,fn,cls='')=>`<button class="${cls}" onclick="${fn}">${label}</button>`;
-function show(body,nav=-1){
+function show(body,nav=-1,focus="h1"){
+ const firstScreen=!view.firstElementChild;
  view.innerHTML=body;
  document.querySelectorAll('nav button').forEach((el,i)=>{
   el.classList.toggle('on',i===nav);
   if(i===nav)el.setAttribute('aria-current','page');
   else el.removeAttribute('aria-current');
  });
- view.querySelectorAll('button[onclick^="setMode"]').forEach(button=>button.setAttribute("aria-pressed",button.classList.contains("on")));
- view.focus({preventScroll:true});window.scrollTo(0,0);
+ view.querySelectorAll('[role="group"] button').forEach(button=>button.setAttribute("aria-pressed",button.classList.contains("on")));
+ const heading=view.querySelector('h1');
+ heading.tabIndex=-1;
+ const status=view.querySelector('[role="status"]');
+ if(status){
+  status.id='screen-status';
+  heading.setAttribute('aria-describedby',status.id);
+ }
+ if(firstScreen)return;
+ const target=view.querySelector(focus) || heading;
+ if(target===heading)window.scrollTo(0,0);
+ target.focus({preventScroll:true});
+ target.scrollIntoView({block:'nearest'});
 }
 function pick(need){
  const recent=state.log.slice(0,4).map(x=>x.id);
@@ -607,12 +880,16 @@ function oneLine(){
  <div class="row">${btn(tr('Done for now','На сегодня всё'),'home()','cta')}${btn(continueLabel,"start('echo')",'out')}</div>
  </section>`,0);
 }
-function library(n=-1,t=0){
+function filterButton(label,n,t,selected){
+ return btn(label,'library('+n+','+t+',this.parentElement.id)',selected?'on':'');
+}
+function library(n=-1,t=0,group){
+ const focus=group?'#'+group+' button.on':'h1';
  releaseDraft();
  show(`<h1>${tr('Exercises','Упражнения')}</h1><p>${tr('Pick an exercise. The times are just a guide.','Выберите упражнение. Время указано для ориентира.')}</p>
- <div class="row">${[tr('All','Все'),...needs].map((x,i)=>btn(x,'library('+(i-1)+','+t+')',n===i-1?'on':'')).join('')}</div>
- <hr><div class="row">${[0,2,5,15].map(x=>btn(x?x+tr(' min',' мин'):tr('Any length','Любое время'),'library('+n+','+x+')',t===x?'on':'')).join('')}</div><br>
- <div class="grid">${cards.filter(c=>(n<0||c.need===n)&&(!t||c.min===t)).map(c=>btn(`<small>${needs[c.need]} · ${c.min}${tr(' min',' мин')}</small>${c.title}`,"start('"+c.id+"')",'tile')).join('')}</div>`,1)
+ <div id="needs" class="row" role="group" aria-label="${tr('What’s getting in the way?','Что мешает рисовать?')}">${[tr('All','Все'),...needs].map((x,i)=>filterButton(x,i-1,t,n===i-1)).join('')}</div>
+ <hr><div id="lengths" class="row" role="group" aria-label="${tr('Duration','Длительность')}">${[0,2,5,15].map(x=>filterButton(x?x+tr(' min',' мин'):tr('Any length','Любое время'),n,x,t===x)).join('')}</div><br>
+ <div class="grid">${cards.filter(c=>(n<0||c.need===n)&&(!t||c.min===t)).map(c=>btn(`<small>${needs[c.need]} · ${c.min}${tr(' min',' мин')}</small>${c.title}`,"start('"+c.id+"')",'tile')).join('')}</div>`,1,focus)
 }
 let otherDrafts=[];
 let unlock;
@@ -627,7 +904,7 @@ function openOther(index){
 let opening=false;
 function editDraft(entryId,action){
  if(opening)return;
- if(temporary || !navigator.locks)return action();
+ if(!navigator.locks)return action();
  opening=true;
  navigator.locks.request(prefix+entryId,{ifAvailable:true},lock=>{
   opening=false;
@@ -642,7 +919,6 @@ function editDraft(entryId,action){
  }).catch(error=>{
   opening=false;
   if(error.name!=='SecurityError')throw error;
-  useMemory();
   action();
  });
 }
@@ -659,25 +935,26 @@ function resume(){
 function start(id){
  if(state.run?.id===id)return resume();
  const previous=state.run;
+ const previousVersion=activeVersion;
  if(previous&&!confirm(tr('Replace your current exercise? You’ll lose your progress and any unfinished note.',
  'Заменить текущее упражнение? Прогресс и незаконченная заметка будут потеряны.')))return;
  const entryId=activeId || crypto.randomUUID();
  editDraft(entryId,()=>{
   if(previous){
    const latest=refresh().find(item=>item.entryId===entryId);
-   if(!latest || latest.date!==previous.date){
+   if(!latest || !same(versions.get(latest),previousVersion)){
     alert(tr('This draft changed in another tab. Check it on Home.','Черновик изменился в другой вкладке. Проверьте его на главной.'));
     return home();
    }
   }
   selectDraft({entryId,id,mode:state.mode,step:0,left:get(id).min*60,end:0,note:'',phase:'draft'});
-  save();
-  session();
+  if(previous)activeVersion=previousVersion;
+  if(save())session();
  });
 }
 function discard(){
  if(confirm(tr('End this session without a journal entry?','Завершить занятие без записи в журнале?'))){
-  erase(activeId);
+  erase(state.run,activeVersion);
   selectDraft(null);
   home();
  }
@@ -685,69 +962,117 @@ function discard(){
 function setMode(m){
  state.mode=m;
  writeSetting('mode',m);
- save();
- session();
- view.querySelector('[aria-pressed="true"]').focus();
+ if(!save())return;
+ session('[aria-pressed="true"]');
 }
-function move(i){state.run.step=i;save();session()}
+function move(i){state.run.step=i;if(save())session('.step')}
 function seconds(r){return r.end?Math.max(0,Math.ceil((r.end-Date.now())/1000)):r.left}
 function toggleTimer(){
  const r=state.run;
  if(r.end){r.left=seconds(r);r.end=0}
  else r.end=Date.now()+r.left*1000;
- save();session()
+ if(save())session('#toggle button')
 }
 function tick(){
  const r=state.run, el=document.querySelector('time');if(!el||!r)return;
  const s=seconds(r);
  el.textContent=s?[Math.floor(s/60),s%60].map(n=>String(n).padStart(2,'0')).join(':'):tr('Time’s up. Keep drawing if you like.','Время вышло. Если хочется, продолжайте рисовать.');
- if(!s)document.querySelector('#toggle').hidden=true
+ if(!s){
+  const toggle=document.querySelector('#toggle');
+  if(toggle.contains(document.activeElement))view.querySelector('.step').focus();
+  toggle.hidden=true;
+ }
 }
 setInterval(tick,500);
-function session(){
+function session(focus="h1"){
  const r=state.run,c=get(r.id),m=state.mode,i=r.step;
  show(`<div class="sheet"><div class="row space"><small>${needs[c.need]} · ${c.min}${tr(' min',' мин')}</small>${btn(tr('Save for later','Отложить'),'home()')}</div>
  <h1>${c.title}</h1>
- <div class="row">${modes.map((x,j)=>btn(x,'setMode('+j+')',j===m?'on':'')).join('')}</div>
- <section class="panel"><div class="meta">${tr('Step','Шаг')} ${i+1} ${tr('of','из')} 3</div>
- <p class="step">${c.steps[i]}</p>
+ <div class="row" role="group" aria-label="${tr('Drawing mode','Режим рисования')}">${modes.map((x,j)=>btn(x,'setMode('+j+')',j===m?'on':'')).join('')}</div>
+ <section class="panel"><div id="progress" class="meta">${tr('Step','Шаг')} ${i+1} ${tr('of','из')} 3</div>
+ <p class="step" tabindex="-1" aria-describedby="progress">${c.steps[i]}</p>
  ${m===1?'':`<p class="note">${m===0?c.hint:tr('Try this · ','Попробуйте · ')+c.challenge}</p>`}
  ${!i&&c.need===3?`<p><a href="https://www.pinterest.com/" target="_blank" rel="noopener noreferrer">${tr('Open Pinterest ↗','Открыть Pinterest ↗')}</a></p><small>${tr('Offline? Use a nearby object or a photo on your device. For two references, picture a leaf and a bicycle.','Без интернета подойдёт предмет рядом или фото на устройстве. Если нужны два образца, представьте лист и велосипед.')}</small><br>`:''}
  <div class="row space">${i?btn(tr('← Back','← Назад'),'move('+(i-1)+')'):''}${i<2?btn(tr('Next →','Далее →'),'move('+(i+1)+')','cta'):btn(tr('Finish →','Завершить →'),'finish()','cta')}</div></section>
- <div class="row space"><div class="row"><time></time><span id="toggle">${btn(r.end?tr('Pause','Пауза'):r.left===c.min*60?tr('Start timer','Запустить таймер'):tr('Resume timer','Продолжить отсчёт'),'toggleTimer()','out')}</span></div>
+ <div class="row space"><div class="row"><time role="timer" aria-label="${tr('Time remaining','Осталось времени')}"></time><span id="toggle">${btn(r.end?tr('Pause','Пауза'):r.left===c.min*60?tr('Start timer','Запустить таймер'):tr('Resume timer','Продолжить отсчёт'),'toggleTimer()','out')}</span></div>
  ${i<2?btn(tr('Finish now','Завершить сейчас'),'finish()'):''}</div><hr>
  <small>${tr('Draw on paper or in your favorite app. The optional timer keeps running when you switch windows.','Рисуйте на бумаге или в любимом приложении. Если запустить таймер, он продолжит отсчёт при смене окна.')}</small>
- ${btn(tr('Discard session','Удалить черновик'),'discard()','bad')}</div>`);tick()
+ ${btn(tr('Discard session','Удалить черновик'),'discard()','bad')}</div>`,-1,focus);tick()
 }
 const answers=[tr('Yes, I’ll keep drawing','Да, продолжу рисовать'),tr('I made a sketch','Набросок готов'),tr('Not yet','Пока нет'),tr('Skip question','Пропустить вопрос')];
 function finish(){
- const r=state.run;r.left=seconds(r);r.end=0;r.phase="question";save();
- question();
+ const r=state.run;r.left=seconds(r);r.end=0;r.phase="question";
+ if(save())question();
 }
 function backToExercise(){
- state.run.phase="draft";save();session();
+ state.run.phase="draft";if(save())session();
+}
+function remaining(note){
+ return tr('Characters left: ','Осталось символов: ')+(400-note.length);
+}
+function updateNote(field){
+ state.run.note=field.value;
+ document.querySelector('#remaining').textContent=remaining(field.value);
+ save();
 }
 function question(){
  const r=state.run;
  show(`<div class="sheet"><div class="meta">${get(r.id).title}</div><h1>${tr('Did you get started?','Получилось начать?')}</h1>
  <p>${tr('Any answer is fine. You don’t need to show your drawing.','Подойдёт любой ответ. Показывать рисунок не нужно.')}</p>
- <label>${tr('Where would you like to pick up next time?','С чего хотите продолжить в следующий раз?')} <small>${tr('Optional','Необязательно')}</small>
- <textarea maxlength="400" placeholder="${tr('Maybe try longer legs…','Попробовать сделать ноги длиннее…')}" oninput="state.run.note=this.value;save()">${esc(r.note)}</textarea></label>
+ <label for="note">${tr('Where would you like to pick up next time?','С чего хотите продолжить в следующий раз?')} <small>${tr('Optional','Необязательно')}</small>
+ <textarea id="note" rows="4" maxlength="400" aria-describedby="remaining" placeholder="${tr('Maybe try longer legs…','Попробовать сделать ноги длиннее…')}" oninput="updateNote(this)">${esc(r.note)}</textarea></label>
+ <small id="remaining">${remaining(r.note)}</small>
  <div class="row">${answers.map((a,i)=>btn(a,'record('+i+')',i===0?'cta':'out')).join('')}</div>
  <hr>${btn(tr('← Back to exercise','← К упражнению'),'backToExercise()')}${btn(tr('Discard session','Удалить черновик'),'discard()')}</div>`)
 }
 function record(a){
  if(!state.run)return;
  const {id,note}=state.run;
- put({entryId:activeId,id,note,mode:state.mode,answer:a,date:new Date().toISOString()});
+ const entry={entryId:activeId,id,note,mode:state.mode,answer:a,date:new Date().toISOString()};
+ const result=persist(entry,activeVersion);
+ if(result==='conflict')return home();
  selectDraft(null);
  releaseDraft();
- show(`<div class="sheet"><div class="meta">${tr('Journal entry','Запись в журнале')}</div><h1>${[tr('Keep going at your own pace','Продолжайте в своём темпе'),tr('You’ve got a sketch','Набросок готов'),tr('It’s okay to take a break','Можно отдохнуть'),tr('See you next time','До встречи')][a]}</h1>
- ${note?'<p class="entry">'+esc(note)+'</p>':''}<div class="row">${btn(tr('Home','Главная'),'home()','cta')}${btn(tr('Journal','Журнал'),'journal()')}${a===2?btn(tr('Try a simple line','Провести линию'),"start('echo')"):''}</div></div>`)
+ completion(entry);
 }
-function removeEntry(i){if(confirm(tr('Delete this journal entry?','Удалить эту запись из журнала?'))){erase(state.log[i].entryId);journal()}}
-function downloadLog(){
+function saveStatus(entry,index=-1){
+ const retry=index<0?'retryCompletion()':'retryJournal('+index+')';
+ return pending.get(entry.entryId)?.record===entry
+  ? '<p role="status">'+tr('Not saved to this browser. Download your journal before closing this tab.',
+    'Запись не сохранена в браузере. Скачайте журнал перед закрытием вкладки.')+'</p>'+
+    btn(tr('Retry saving','Повторить сохранение'),retry,'out')
+  : '<p role="status">'+tr('Saved to your journal in this browser.','Запись сохранена в журнале этого браузера.')+'</p>';
+}
+function retry(entry){
+ const queued=pending.get(entry.entryId);
+ if(!queued)return false;
+ const result=persist(entry,queued.expected);
+ if(result==='saved' && !pending.size)document.querySelector('#warning').hidden=true;
+ return result!=='conflict';
+}
+function retryJournal(index){
+ retry(state.log[index]);
  journal();
+}
+let lastCompletion;
+function retryCompletion(){
+ if(retry(lastCompletion))completion(lastCompletion);
+ else journal();
+}
+function completion(entry){
+ lastCompletion=entry;
+ const {answer:a,note}=entry;
+ show(`<div class="sheet"><div class="meta">${tr('Journal entry','Запись в журнале')}</div><h1>${[tr('Keep going at your own pace','Продолжайте в своём темпе'),tr('You’ve got a sketch','Набросок готов'),tr('It’s okay to take a break','Можно отдохнуть'),tr('See you next time','До встречи')][a]}</h1>
+ ${saveStatus(entry)}${note?'<p class="entry">'+esc(note)+'</p>':''}<div class="row">${btn(tr('Home','Главная'),'home()','cta')}${btn(tr('Journal','Журнал'),'journal()')}${a===2?btn(tr('Try a simple line','Провести линию'),"start('echo')"):''}</div></div>`)
+}
+function removeEntry(i){
+ if(!confirm(tr('Delete this journal entry?','Удалить эту запись из журнала?')))return;
+ erase(state.log[i],versions.get(state.log[i]));
+ const next=Math.min(i,state.log.length-2);
+ journal(next<0?'h1':'#entry-'+next);
+}
+function downloadLog(){
+ journal('[onclick="downloadLog()"]');
  const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([JSON.stringify(state.log.map(x=>({...x,title:get(x.id)?.title || x.id,outcome:answers[x.answer],variant:modes[x.mode]})),null,2)],{type:'application/json'}));
  a.download='ArtUnstuck-journal.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
@@ -755,23 +1080,24 @@ function downloadLog(){
 function titleOf(item){
  return esc(get(item.id)?.title || tr('Unavailable exercise','Недоступное упражнение'));
 }
-function journal(){
+function journal(focus="h1"){
  releaseDraft();
  refresh();
  show(`<div class="sheet"><h1>${tr('Journal','Журнал')}</h1>
  <p>${tr('Entries stay in this browser. Moving the file or clearing browser data may erase them.','Записи хранятся в этом браузере. Если переместить файл или очистить данные браузера, можно потерять доступ к записям.')}</p>
+ <input hidden type="file" id="backup" accept=".json,application/json" onchange="readBackup(this)">
+ ${btn(tr('Import journal · JSON','Импорт журнала · JSON'),"document.getElementById('backup').click()",'out')}
  ${state.log.length?btn(tr('Download journal · JSON','Скачать журнал · JSON'),'downloadLog()','out'):`<p>${tr('Your notes will appear here after your first session.','После первого занятия здесь появятся ваши заметки.')}</p>`+btn(tr('Home','Главная'),'home()','cta')}
- ${state.log.map((x,i)=>`<section class="entry"><small>${x.date?new Date(x.date).toLocaleString(lang):''} · ${modes[x.mode]}</small><h2>${titleOf(x)}</h2><p>${x.recovered?tr('Recovered draft','Восстановленный черновик'):x.answer===3?tr('Skipped','Вопрос пропущен'):answers[x.answer]}</p><p>${esc(x.note)}</p><div class="row">${get(x.id)?btn(tr('Repeat','Повторить'),"start('"+x.id+"')",'out'):''}${btn(tr('Delete','Удалить'),'removeEntry('+i+')','bad')}</div></section>`).join('')}</div>`,2)
+ ${state.log.map((x,i)=>`<section class="entry" aria-labelledby="entry-${i}"><small>${x.date?new Date(x.date).toLocaleString(lang):''} · ${modes[x.mode]}</small><h2 tabindex="-1" id="entry-${i}">${titleOf(x)}</h2><p>${x.recovered?tr('Recovered draft','Восстановленный черновик'):x.answer===3?tr('Skipped','Вопрос пропущен'):answers[x.answer]}</p><p>${esc(x.note)}</p>${pending.has(x.entryId)?saveStatus(x,i):''}<div class="row">${get(x.id)?btn(tr('Repeat','Повторить'),"start('"+x.id+"')",'out'):''}${btn(tr('Delete','Удалить'),'removeEntry('+i+')','bad')}</div></section>`).join('')}</div>`,2,focus)
 }
-function boot(){
- initialize();
+async function boot(){
+ await initialize();
  if(state.run?.phase==='question')resume();
  else home();
 }
-if(!temporary && navigator.locks){
+if(navigator.locks){
  navigator.locks.request(prefix+'migration',boot).catch(error=>{
   if(error.name!=='SecurityError')throw error;
-  useMemory();
   boot();
  });
 }else boot();
