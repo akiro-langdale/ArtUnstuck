@@ -36,15 +36,23 @@ function home(){
  const last=state.log.find(item=>item.note.trim() && !item.recovered);
  const reminder=last ? `<aside class="note reminder"><strong>${tr('Next time','В следующий раз')} · ${titleOf(last)}</strong><p>${esc(last.note)}</p></aside>` : '';
  otherDrafts=drafts.filter(d=>d.entryId!==activeId);
+ const unsaved=drafts.some(d=>pending.has(d.entryId));
  const r=state.run, c=r?get(r.id):pick();
  show(`<section class="hero"><div><div class="meta">${r?tr('Resume · ','Продолжить · ')+esc(c.title):tr('Warm-up · 2 minutes','Разминка · 2 минуты')}</div>
  <h1>${r?tr('Ready to pick up where you left off?','Продолжим рисунок?'):tr('Start small','Начните с малого')}</h1>
  <p>${esc(c.steps[r?.step||0])}</p>
  <div class="row">${btn(r?tr('Resume →','Продолжить →'):tr('Start drawing →','Начать рисовать →'),r?'resume()':"start('"+c.id+"')",'cta')}${btn(tr('Choose an exercise','Выбрать упражнение'),'library()')}</div></div>
  ${document.querySelector('#drawing').innerHTML}</section>
+ ${unsaved?'<p role="status">'+tr('Unsaved drafts are only in this tab. Retry before closing it.','Несохранённые черновики есть только в этой вкладке. Повторите сохранение перед закрытием.')+'</p>'+btn(tr('Retry saving drafts','Повторить сохранение черновиков'),'retryDrafts()','out'):''}
  ${otherDrafts.map((d,i)=>btn(tr("Resume · ","Продолжить · ")+titleOf(d),"openOther("+i+")","out")).join("")}
  ${reminder}
  <h2>${tr('What’s getting in the way?','Что мешает рисовать?')}</h2><div class="grid">${needs.map((n,i)=>btn(`<small>0${i+1} &nbsp; ↗</small>${n}`,'chooseNeed('+i+')','tile')).join('')}</div>`,0);
+}
+function retryDrafts(){
+ for(const {record} of [...pending.values()]){
+  if(record.phase)retry(record);
+ }
+ home();
 }
 function chooseNeed(index){
  if(index===1)return showIdea(0);

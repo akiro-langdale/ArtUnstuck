@@ -38,6 +38,9 @@ const assert=require('node:assert/strict');
  const backup=require('node:fs').readFileSync(await download.path());
  const [entry]=JSON.parse(backup);
  await checkImport(browser,p.url(),backup);
+ await checkDraftConflict(browser,p.url());
+ await checkBackupRecovery(browser,p.url());
+ await checkDateOrder(browser,p.url());
  assert.equal(entry.note,note);
  assert.equal(entry.title,'Who lives in this blob?');
  assert.equal(entry.variant,'Challenge');
@@ -479,4 +482,124 @@ async function checkImport(browser,url,backup){
  assert.deepEqual(errors,[]);
  await page.close();
  console.log('OK: EN to RU import, preview, validation, duplicate detection, quota retry, draft preservation');
+}
+async function uploadJournal(page,rows){
+ await page.locator('#backup').setInputFiles({name:'journal.json',mimeType:'application/json',
+  buffer:Buffer.from(JSON.stringify(rows))});
+ await page.locator('#importActions').waitFor();
+ return page.locator('main [role=status]').innerText();
+}
+
+async function checkDraftConflict(browser,url){
+ const context=await browser.newContext({offline:true,locale:'en-US'});
+ context.setDefaultTimeout(5000);
+ const a=await context.newPage(),b=await context.newPage();
+ await a.goto(url);
+ await click(a,'Start drawing →');
+ await click(a,'Finish now');
+ await a.evaluate(()=>{
+  const write=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(key,value){
+   if(!window.allowWrites)throw new DOMException('Full','QuotaExceededError');
+   write.call(this,key,value);
+  };
+ });
+ await a.fill('#note','first tab');
+ await click(a,'Home');
+ await b.goto(url);
+ await b.fill('#note','second tab');
+ await click(b,'Home');
+ await click(a,'Home');
+ assert.equal(await a.getByRole('button',{name:/^Resume/}).count(),2);
+ await a.evaluate(()=>window.allowWrites=true);
+ await click(a,'Retry saving drafts');
+ await a.reload();
+ await a.locator('#note').waitFor();
+ const notes=()=>a.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.includes(':draft:'))
+  .map(([,v])=>JSON.parse(v).note).sort());
+ assert.deepEqual(await notes(),['first tab','second tab']);
+ // A deletion in another tab must not resurrect the deleted key on retry.
+ const original=await a.evaluate(()=>activeId);
+ await a.evaluate(()=>{
+  const write=Storage.prototype.setItem;
+  Storage.prototype.setItem=()=>{
+   Storage.prototype.setItem=write;
+   throw new DOMException('Full','QuotaExceededError');
+  };
+ });
+ await a.fill('#note','keep after deletion');
+ await click(a,'Home');
+ await b.evaluate(id=>localStorage.removeItem('artunstuck:2:draft:'+id),original);
+ await click(a,'Home');
+ await click(a,'Retry saving drafts');
+ assert.equal(await a.evaluate(id=>localStorage.getItem('artunstuck:2:draft:'+id),original),null);
+ assert.ok((await notes()).includes('keep after deletion'));
+ await context.close();
+ console.log('OK: conflicting unsaved draft survives retry and reload');
+}
+
+async function checkBackupRecovery(browser,url){
+ const page=await browser.newPage({offline:true,locale:'en-US'});
+ page.setDefaultTimeout(5000);
+ await page.goto(url);
+ await click(page,'Start drawing →');
+ await click(page,'Finish now');
+ await page.fill('#note','unfinished');
+ const snapshot=()=>page.evaluate(()=>Object.entries(localStorage).sort());
+ const before=await snapshot();
+ await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw new DOMException('Full','QuotaExceededError')}});
+ await page.fill('#note','finished');
+ await click(page,'I made a sketch');
+ await page.locator('nav').getByText('Journal').click();
+ const file=page.waitForEvent('download');
+ await click(page,'Download journal · JSON');
+ const [entry]=JSON.parse(require('node:fs').readFileSync(await (await file).path(),'utf8'));
+ await page.reload();
+ await page.locator('#note').waitFor();
+ await click(page,'Journal');
+ const batch=[entry,{...entry,entryId:'independent',note:'another'}];
+ assert.match(await uploadJournal(page,batch),/New entries: 2.*separate copy/);
+ await click(page,'Back to journal');
+ assert.deepEqual(await snapshot(),before);
+ assert.match(await uploadJournal(page,[entry,{...entry,note:'conflict'}]),/Errors: 1/);
+ await click(page,'Back to journal');
+ await uploadJournal(page,batch);
+ await click(page,'Add entries');
+ const after=await snapshot();
+ assert.deepEqual(after.filter(([k])=>!k.includes(':entry:')),before);
+ const saved=after.map(([k,v])=>k.includes(':entry:') && JSON.parse(v)).find(x=>x.note==='finished');
+ assert.equal(saved.answer,entry.answer);
+ assert.notEqual(saved.entryId,entry.entryId);
+ await click(page,'Back to journal');
+ assert.match(await uploadJournal(page,batch),/New entries: 0. Duplicates: 2/);
+ assert.deepEqual(await snapshot(),after);
+ await click(page,'Back to journal');
+ await page.evaluate(id=>localStorage.removeItem('artunstuck:2:draft:'+id),entry.entryId);
+ assert.match(await uploadJournal(page,batch),/New entries: 0. Duplicates: 2/);
+ await click(page,'Back to journal');
+ assert.match(await uploadJournal(page,[entry,{...entry,note:'conflict'}]),/Errors: 1/);
+ await page.close();
+ console.log('OK: export after quota failure, restore alongside draft, cancel and repeat');
+}
+
+async function checkDateOrder(browser,url){
+ const page=await browser.newPage({offline:true,locale:'en-US'});
+ page.setDefaultTimeout(5000);
+ await page.goto(url);
+ await click(page,'Journal');
+ const row={id:'echo',mode:0,answer:0};
+ await uploadJournal(page,[
+  {...row,note:'earlier',date:'2026-12-18T01:00:00+03:00'},
+  {...row,note:'later',date:'2026-12-17T23:30:00Z'},
+  {...row,note:'unknown',date:'',recovered:true}
+ ]);
+ await click(page,'Add entries');
+ await click(page,'Back to journal');
+ assert.deepEqual(await page.locator('.entry p:last-of-type').allInnerTexts(),['later','earlier','unknown']);
+ await click(page,'Home');
+ assert.equal(await page.locator('.reminder p').innerText(),'later');
+ await click(page,'Journal');
+ assert.match(await uploadJournal(page,[{...row,note:'later',date:'2026-12-18T02:30:00+03:00'}]),/Duplicates: 1/);
+ await page.close();
+ console.log('OK: journal and reminder use chronological order across time zones');
 }

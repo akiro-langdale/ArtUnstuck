@@ -199,17 +199,16 @@ function refresh(){
   if(readable && !same(versions.get(existing),expected)){
    changed();
    pending.delete(id);
-   // Keep an unsaved result available for export and retry under its own ID.
-   if(!record.phase){
-    const copy={...record,entryId:crypto.randomUUID()};
-    pending.set(copy.entryId,{record:copy,expected:null});
-   }
+   // The Map iterator will visit the new copy without masking the other tab's version.
+   const copy={...record,entryId:crypto.randomUUID()};
+   pending.set(copy.entryId,{record:copy,expected:null});
    continue;
   }
   versions.set(record,expected);
   loaded.set(id,record);
  }
- const sorted=[...loaded.values()].sort((a,b)=>b.date.localeCompare(a.date));
+ const timestamp=item=>item.date ? Date.parse(item.date) : -Infinity;
+ const sorted=[...loaded.values()].sort((a,b)=>timestamp(b)-timestamp(a) || a.entryId.localeCompare(b.entryId));
  state.log=sorted.filter(item=>!item.phase);
  return sorted.filter(item=>item.phase);
 }

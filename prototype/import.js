@@ -31,12 +31,21 @@ function importPlan(rows){
  const contents=new Set(state.log.map(signature));
  const legacy=new Set(state.log.filter(x=>x.entryId.startsWith('imported-')).map(signature));
  const additions=[];
- let duplicates=0,errors=0;
+ let duplicates=0,errors=0,copies=0;
+ const sources=new Map();
  // Prefer IDs when both export formats occur in the same file.
  for(const row of [...rows.filter(x=>x?.entryId),...rows.filter(x=>!x?.entryId)]){
   if(!row){errors++;continue}
   const key=signature(row);
-  const id=row.entryId || row.generatedId;
+  let id=row.entryId || row.generatedId;
+  const original=byId.get(id);
+  if(row.entryId){
+   if(sources.has(id) && sources.get(id)!==row.copyId){errors++;continue}
+   sources.set(id,row.copyId);
+   // A failed completion can leave its own unfinished exercise in storage.
+   if(original?.phase && original.id!==row.id){errors++;continue}
+   if(original?.phase || (!original && byId.has(row.copyId)))id=row.copyId;
+  }
   const existing=byId.get(id);
   if(existing){
    if(existing.phase || signature(existing)!==key || !!existing.recovered!==row.recovered)errors++;
@@ -45,11 +54,14 @@ function importPlan(rows){
   }
   if(current(id)){errors++;continue}
   if(row.entryId?legacy.has(key):contents.has(key)){duplicates++;continue}
-  additions.push(row);
-  byId.set(id,row);
+  const {generatedId,copyId,...entry}=row;
+  entry.entryId=id;
+  if(id===copyId)copies++;
+  additions.push(entry);
+  byId.set(id,entry);
   contents.add(key);
  }
- return {additions,duplicates,errors};
+ return {additions,duplicates,errors,copies};
 }
 function importScreen(message){
  show(`<section class="sheet"><h1>${tr('Import journal','Импорт журнала')}</h1>
@@ -84,12 +96,14 @@ async function readBackup(input){
   for(let i=0;i<entries.length;i+=100){
    if(!input.isConnected)return;
    await Promise.all(entries.slice(i,i+100).map(async row=>{
-    if(row && !row.entryId)row.generatedId=await contentId('imported',signature(row));
+    if(!row)return;
+    if(row.entryId)row.copyId=await contentId('restored',JSON.stringify([row.entryId,signature(row),row.recovered]));
+    else row.generatedId=await contentId('imported',signature(row));
    }));
   }
  } catch {
-  if(input.isConnected)importScreen(tr('Could not identify older entries in this browser.',
-   'Браузер не смог определить идентификаторы старых записей.'));
+  if(input.isConnected)importScreen(tr('Could not identify entries in this browser.',
+   'Браузер не смог определить идентификаторы записей.'));
   return;
  }
  if(input.isConnected)reviewBackup(entries);
@@ -97,7 +111,7 @@ async function readBackup(input){
 function reviewBackup(rows,approved){
  let added=0;
  try {
-  const {additions,duplicates,errors}=importPlan(rows);
+  const {additions,duplicates,errors,copies}=importPlan(rows);
   const count=additions.length;
   const summary=tr(`New entries: ${count}. Duplicates: ${duplicates}. Errors: ${errors}.`,
    `Новых записей: ${count}. Повторов: ${duplicates}. Ошибок: ${errors}.`);
@@ -105,15 +119,15 @@ function reviewBackup(rows,approved){
    'Nothing imported. Check the fields, dates and conflicting IDs.',
    'Импорт отменён. Проверьте поля, даты и совпадающие идентификаторы.'));
   if(!count)return importScreen(summary+' '+tr('Nothing to add.','Добавлять нечего.'));
-  if(!approved || additions.some(row=>!approved.has(row))){
-   importScreen(summary+' '+tr('Existing entries and drafts will stay as they are.',
+  if(!approved || additions.some(row=>!approved.has(row.entryId))){
+   const warning=copies?tr(' Each matching draft will be kept and its journal entry added as a separate copy.',
+    ' Совпавшие черновики сохранятся, а записи журнала будут добавлены отдельными копиями.'):'';
+   importScreen(summary+warning+' '+tr('Existing entries and drafts will stay as they are.',
     'Существующие записи и черновики останутся без изменений.'));
-   return importAction(tr('Add entries','Добавить записи'),()=>reviewBackup(rows,new Set(additions)));
+   return importAction(tr('Add entries','Добавить записи'),()=>reviewBackup(rows,new Set(additions.map(x=>x.entryId))));
   }
   // Write only new journal keys. Retry scans the journal again after a partial write.
-  for(const row of additions){
-   const {generatedId,...entry}=row;
-   if(!entry.entryId)entry.entryId=generatedId;
+  for(const entry of additions){
    if(current(entry.entryId))throw new Error('Journal changed');
    localStorage.setItem(prefix+'entry:'+entry.entryId,JSON.stringify(entry));
    added++;
