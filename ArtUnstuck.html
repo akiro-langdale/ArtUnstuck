@@ -58,11 +58,40 @@ hr{border:0;border-top:1px solid var(--rule);margin:24px 0}
  main{padding:25px 0}.row{gap:5px}
 }
 @media(max-width:370px){.hero svg{display:none}.hero h1{max-width:none}.grid{grid-template-columns:1fr}}
+select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:8px;min-height:44px}
+.theme{display:flex;align-items:center;gap:8px;font-size:15px}
+.reminder{margin:0 0 28px;overflow-wrap:anywhere}
+.reminder p,.entry p{white-space:pre-wrap}
+.reminder p{margin:6px 0 0}
+#warning{margin:16px auto;width:min(1040px,91%);color:var(--rust)}
+h1,button,.hero>div{min-width:0;overflow-wrap:anywhere}
+:root{color-scheme:light}
+:root[data-tone=dark]{color-scheme:dark;--paper:#171a24;--ink:#f4f1e8;--blue:#b0bbff;--rust:#ffad8e;--rule:#484e62}
+[data-tone=dark] :is(footer,small){color:#c3c6d6}
+[data-tone=dark] :is(.tile,.out,a,.panel,textarea,select){background:#232838}
+[data-tone=dark] :is(button,a):hover{background:#363e57}
+[data-tone=dark] .on{background:#35416a;color:#ecedff}
+[data-tone=dark] .cta{background:var(--blue);color:#171a24}
+[data-tone=dark] .cta:hover{background:#c9d1ff}
+[data-tone=dark] .note{background:#443827}
+[data-tone=dark] svg{filter:drop-shadow(0 0 1px #fff)}
+[data-tone=dark] svg path[stroke="#3547bd"]{stroke:var(--blue)}
+[data-tone=dark] svg g>path:first-child,[data-tone=dark] svg g>path:nth-child(4){stroke:var(--ink)}
+[data-tone=dark] svg g>path:nth-child(2){fill:var(--ink)}
+@media(max-width:740px){
+ header nav{order:3;width:100%}
+ .theme{font-size:14px}
+ .hero .meta{max-width:68%}
+ .hero h1{font-size:clamp(28px,6vw,42px)}
+}
+@media(max-width:370px){.hero .meta{max-width:none}}
 </style>
 <header><button class="logo" onclick="home()">Art<span>Unstuck</span></button>
-<nav><button onclick="home()">Home</button><button onclick="library()">Exercises</button><button onclick="journal()">Journal</button></nav></header>
+<nav><button onclick="home()">Home</button><button onclick="library()">Exercises</button><button onclick="journal()">Journal</button></nav>
+<label class="theme"><span id="theme-label"></span><select id="theme"></select></label></header>
+<p id="warning" role="alert" hidden></p>
 <main id="view" tabindex="-1"></main>
-<footer><span id="status">Personal sketchbook · Stored in this browser</span><span>ArtUnstuck &nbsp; / &nbsp; Prototype 01</span></footer>
+<footer><span id="status">Personal sketchbook · Stored in this browser</span><span id="version"></span></footer>
 <template id="drawing">
 <svg viewBox="0 0 400 305" aria-hidden="true">
 <defs><pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#bcb8aa"/></pattern></defs>
@@ -241,17 +270,288 @@ const ideas = [
  challenge:'Fit the whole scene inside a matchbox-sized rectangle.'
 }));
 
-const view=document.querySelector('#view'), key='artunstuck:demo:1';
-let state={log:[],mode:0,run:null}, filter=-1, duration=0;
-function warn(){document.querySelector('#status').textContent='Storage is unavailable. Download your journal before closing this page.'}
-try{state=JSON.parse(localStorage.getItem(key))||state}catch{warn()}
-function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch{warn()}}
+const lang=/^ru(-|$)/i.test(navigator.language)?'ru':'en';
+const tr=(en,ru)=>lang==='ru'?ru:en;
+document.documentElement.lang=lang;
+document.title=tr('ArtUnstuck • Sketchbook','ArtUnstuck • Альбом');
+document.querySelectorAll('nav button').forEach((button,index)=>{
+ button.textContent=[tr('Home','Главная'),tr('Exercises','Упражнения'),tr('Journal','Журнал')][index];
+});
+document.querySelector('#status').textContent=tr('Personal sketchbook · Stored in this browser','Личный альбом · В этом браузере');
+document.querySelector('#version').textContent=tr('ArtUnstuck / Prototype 01','ArtUnstuck / Прототип 01');
+const translations = {
+ cloud:['Кто живёт в этой кляксе?',
+ 'Нарисуйте неровную кляксу размером с большой палец.',
+ 'Поверните лист. Найдите место для глаза и поставьте точку.',
+ 'Добавьте деталь, по которой видно, куда спешит ваше существо.',
+ 'Нарисуйте петлю, закрасьте её и добавьте две лапки.',
+ 'Повторите силуэт. Как передать спешку, если не рисовать лицо?'],
+ line:['Слепой контур',
+ 'Поставьте карандаш на бумагу и посмотрите на свободную руку.',
+ 'Медленно рисуйте контур руки, всё время глядя на неё.',
+ 'Посмотрите на лист и заполните один неожиданный пробел.',
+ 'Начните с кончика большого пальца. Одного пальца достаточно.',
+ 'Обведите контур предмета в руке, не отрывая карандаша.'],
+ draft:['Три наброска',
+ 'Нарисуйте три рамки размером со спичечный коробок.',
+ 'Трижды набросайте одну сцену. Попробуйте наклонить горизонт, добавить тень и преувеличить размер предмета.',
+ 'Обведите одну случайную находку, которую хочется повторить.',
+ 'Попробуйте нарисовать кружку у окна. Начните с прямоугольника окна.',
+ 'Усильте каждую случайную неточность, чтобы придать сценам разное настроение.'],
+ key:['Ключ от погоды',
+ 'Нарисуйте круг с длинной ножкой. Это ваш ключ.',
+ 'Вместо зубцов нарисуйте погоду, которую он открывает.',
+ 'Добавьте деталь, по которой можно узнать владельца.',
+ 'Три капли вместо зубцов могут открыть дождливый день.',
+ 'Нарисуйте второй ключ. Передайте погоду только фактурой металла.'],
+ guest:['Ночная смена',
+ 'Нарисуйте маленький светлый прямоугольник в темноте.',
+ 'Внутри наметьте силуэт того, кто бодрствует, пока все спят.',
+ 'За окном оставьте подсказку о том, чем занят этот человек.',
+ 'Над подоконником виден колпак пекаря. Из окна летит мука.',
+ 'Покажите профессию человека только с помощью его тени.'],
+ station:['Остановка для великана',
+ 'Нарисуйте крошечную скамейку рядом с огромным сапогом.',
+ 'Придумайте остановку, где могут вместе ждать автобус два пассажира совершенно разного роста.',
+ 'Добавьте мелочь, которую один пассажир сделал для другого.',
+ 'Начните с двух прямоугольников и лестницы между ними.',
+ 'Нарисуйте остановку глазами маленького пассажира.'],
+ echo:['Эхо линии',
+ 'Медленно проведите волнистую линию от края листа.',
+ 'Рядом проведите ещё одну. Оставьте между ними столько места, сколько хочется.',
+ 'Можно остановиться в любой момент. Если хочется, поставьте точку в самом тихом месте.',
+ 'Двух волн вполне достаточно.',
+ 'Меняйте расстояние между линиями, чтобы передать складки ткани.'],
+ shadow:['Тень на столе',
+ 'Обведите тень ближайшего предмета или нарисуйте её по памяти.',
+ 'Заполните часть тени несколькими редкими штрихами.',
+ 'Выберите один край и смягчите его.',
+ 'Положите карандаш поперёк листа и начните с его тени.',
+ 'Покажите две разные поверхности с одинаковым расстоянием между штрихами.'],
+ weather:['Ритм на ладони',
+ 'Нанесите короткие штрихи в такт знакомой песне.',
+ 'Когда музыка изменится, поменяйте нажим или направление.',
+ 'Оставьте в узоре просвет размером с ладонь. Можно закончить раньше.',
+ 'Попробуйте напевать мелодию и ставить точки в такт.',
+ 'Сохраняйте ритм и меняйте только края заштрихованной области.'],
+ memory:['По памяти',
+ 'Выберите пин или предмет рядом. Проведите пальцем вдоль самого заметного изгиба.',
+ 'Отведите взгляд и нарисуйте изгиб по памяти.',
+ 'Превратите его в совершенно другой предмет.',
+ 'Изгиб ручки кружки может стать спиной кита.',
+ 'Измените масштаб предмета так, чтобы изгиб оставался узнаваемым.'],
+ borrow:['Из окна в океан',
+ 'Найдите самое светлое место на фотографии и уберите её.',
+ 'Отметьте это место на листе. Представьте, что свет пробивается под воду.',
+ 'Нарисуйте того, кто плывёт к свету.',
+ 'Попробуйте белый круг в толще воды и маленькую тёмную рыбку рядом.',
+ 'Замените все предметы, сохранив соотношение света и тени.'],
+ mix:['На листьях в путь',
+ 'Рассмотрите растение и транспорт. Запомните форму листа и способ движения транспорта. Уберите оба образца.',
+ 'Набросайте три машины, которые движутся с помощью таких листьев.',
+ 'Выберите силуэт и добавьте пассажира для масштаба.',
+ 'Попробуйте заменить колёса велосипеда кленовыми листьями.',
+ 'Покажите один механизм в покое и в движении.'],
+ invert:['Нарисуйте воздух',
+ 'Найдите просвет между двумя предметами и закрасьте его форму.',
+ 'Добавьте второй просвет, оставив сами предметы пустыми.',
+ 'Какие формы вы узнаёте без контура?',
+ 'Попробуйте просвет в ручке кружки.',
+ 'Сделайте один край частью двух разных силуэтов.'],
+ swap:['Мягкий камень',
+ 'Тремя линиями набросайте знакомый твёрдый предмет.',
+ 'Представьте, что он из бархата. Покажите, где он провисает.',
+ 'Добавьте шов в неожиданном месте.',
+ 'Попробуйте куб с просевшей верхней гранью.',
+ 'Сохраните контур и меняйте только блики и тени.'],
+ stage:['Смена ракурса',
+ 'Набросайте стол с двумя предметами на уровне глаз.',
+ 'Повторите сцену глазами муравья, затем с точки зрения потолочной лампы.',
+ 'Выберите один ракурс и обрежьте кадр так, чтобы скрыть секрет.',
+ 'Для начала хватит яблока и стакана.',
+ 'В каждом кадре сместите акцент, перекрыв одну форму другой.'],
+ patch:['Маленький фрагмент',
+ 'На отдельном листе скопируйте крошечный фрагмент текущей работы.',
+ 'Измените в копии один край или одно цветовое пятно.',
+ 'Запишите одно возможное изменение. Оригинал пока можно отложить.',
+ 'Если работы нет под рукой, нарисуйте по памяти один уголок.',
+ 'Перенесите акцент, меняя лишь резкость одного края.'],
+ fork:['Два пути',
+ 'Дважды повторите композицию в миниатюре простыми фигурами.',
+ 'В первой версии уберите самую заметную деталь. Во второй увеличьте её вдвое.',
+ 'Куда теперь падает взгляд? Запишите одно изменение для оригинала.',
+ 'Попробуйте свести рисунок к трём овалам разного размера.',
+ 'Проверьте, понятна ли история без главного героя.'],
+ value:['Проверка света',
+ 'Прищурьтесь и набросайте вашу работу в миниатюре, используя три тона.',
+ 'Во втором наброске перенесите самый сильный контраст в другое место.',
+ 'Отойдите, сравните версии и выберите одно изменение.',
+ 'Используйте белую бумагу, лёгкую штриховку и плотную заливку.',
+ 'Сохраните площадь каждого тона и измените путь взгляда.'],
+ 'lantern-wind':['Фонарь, полный ветра','Нарисуйте фонарь с отошедшим уголком.','Линией покажите, откуда вырывается ветер.','Нарисуйте то, что подхватил порыв.','Начните с наклонной коробки и петли вместо ручки.'],
+ 'cup-tide':['Прилив в чашке','Нарисуйте широкий овал верхнего края чашки.','Пусть волна закрутится над краем.','Оставьте на блюдце крошечную лодку на мели.','Пусть ручка выглядывает из-за волны.'],
+ 'boot-garden':['Сад в ботинке','Нарисуйте букву Г вверх ногами и закруглите носок.','Пусть из дырочки для шнурка вырастут два листка.','Покажите, где корни прорвали подошву.','Наметьте шнурки зигзагом.'],
+ 'cloud-pocket':['Карман с облаками','Нарисуйте карман рубашки с закруглённым низом.','Выпустите из него маленькое облако.','Добавьте дождь под карманом.','Несколько штрихов обозначат стежки.'],
+ 'moon-snail':['Улитка с луной','Нарисуйте полумесяц, лежащий на боку.','Добавьте тело улитки и два длинных рожка.','Оставьте за улиткой звёздный след.','Составьте полумесяц из двух дуг.'],
+ 'whale-kite':['Воздушный змей, который плавает','Нарисуйте ромб в верхней части листа.','Добавьте плавники и китовый хвост.','Протяните изогнутую нить вниз к крошечной руке.','Нарисуйте по треугольнику с каждой стороны вместо плавников.'],
+ 'house-legs':['Дом на цыпочках','Нарисуйте квадратик с крутой крышей.','Добавьте две длинные ноги на цыпочках.','Кого дом перешагивает, стараясь не разбудить?','Согните одну ногу сильнее другой.'],
+ 'clock-nest':['Гнездо в часах','Нарисуйте круг с точкой в центре.','На двух часовых стрелках устройте гнездо.','Пусть между веточек покажется клюв.','Направьте стрелки на десять и на два.']
+};
+if(lang==='ru'){
+ needs.splice(0,needs.length,'Страшно начать','Нет идей','Мало сил','Теряюсь в референсах','Всё одно и то же','Застрял на рисунке');
+ modes.splice(0,modes.length,'С подсказкой','Свободно','Вызов');
+ for(const card of [...cards,...ideas]){
+  const [title,first,second,third,hint,challenge]=translations[card.id];
+  Object.assign(card,{title,steps:[first,second,third],hint,
+   challenge:challenge || 'Уместите сцену в прямоугольнике размером со спичечный коробок.'});
+ }
+}
+
+const prefix = 'artunstuck:2:';
+const legacyKey = 'artunstuck:demo:1';
+const records = new Map();
+let temporary = false;
+let activeId = null;
+const state = {mode:0, run:null, log:[]};
+
+function storageWarning(message){
+ const status = document.querySelector('#warning');
+ status.textContent = message;
+ status.hidden = false;
+}
+function useMemory(){
+ temporary = true;
+ storageWarning(tr('Storage unavailable. Changes last only in this tab. Download your journal before closing it.',
+  'Хранилище недоступно. Изменения останутся только в этой вкладке. Скачайте журнал перед закрытием.'));
+}
+function readSetting(name){
+ try { return localStorage.getItem(prefix+name) }
+ catch { useMemory(); return null }
+}
+function writeSetting(name,value){
+ try { localStorage.setItem(prefix+name,value) }
+ catch { useMemory() }
+}
+function validIndex(value,last){
+ return Number.isInteger(value) && value>=0 && value<=last ? value : 0;
+}
+function normalize(data, entryId){
+ const id = typeof data.id==='string' ? data.id : '';
+ const card = get(id);
+ const note = typeof data.note==='string' ? data.note : '';
+ const mode = validIndex(data.mode,2);
+ const date = typeof data.date==='string' && Number.isFinite(Date.parse(data.date)) ? data.date : '';
+ const base = {entryId,id,note,mode,date};
+ if(data.phase==='draft' || data.phase==='question'){
+  if(!card)return {...base,answer:3,recovered:true};
+  const limit = card.min*60;
+  const left = Number.isFinite(data.left) ? Math.min(limit,Math.max(0,Math.ceil(data.left))) : limit;
+  const end = Number.isFinite(data.end) && data.end>0 && data.end<=Date.now()+limit*1000 ? data.end : 0;
+  return {...base,phase:data.phase,step:validIndex(data.step,2),left,end};
+ }
+ const answer = [0,1,2,3].includes(data.answer) ? data.answer : 3;
+ return {...base,answer,recovered:!!data.recovered};
+}
+function put(record){
+ records.set(record.entryId,record);
+ if(!temporary)writeSetting('item:'+record.entryId,JSON.stringify(record));
+}
+function erase(id){
+ records.delete(id);
+ if(!temporary){
+  try { localStorage.removeItem(prefix+'item:'+id) }
+  catch { useMemory() }
+ }
+}
+function migrate(){
+ let raw;
+ try { raw = localStorage.getItem(legacyKey) }
+ catch { useMemory(); return }
+ if(!raw)return;
+ try {
+  const old = JSON.parse(raw);
+  if(!old || !Array.isArray(old.log))throw new Error('Invalid journal');
+  const entries = old.log;
+  entries.forEach((item,index)=>{
+   if(item)put(normalize(item,'legacy-'+index));
+  });
+  if(old.run)put(normalize({...old.run,mode:old.mode,phase:'draft'},'legacy-run'));
+  writeSetting('mode',validIndex(old.mode,2));
+  // Retire the old snapshot only once every record has been written.
+  if(!temporary)localStorage.removeItem(legacyKey);
+ } catch { damaged() }
+}
+function damaged(){
+ storageWarning(tr('Some saved data could not be read. The original data is still in this browser.',
+ 'Часть данных не удалось прочитать. Исходные данные сохранены в браузере.'));
+}
+function refresh(){
+ if(!temporary){
+  try {
+   const items = Object.keys(localStorage).filter(key=>key.startsWith(prefix+'item:'));
+   const loaded = new Map();
+   for(const key of items){
+    const id = key.slice((prefix+'item:').length);
+    const raw = localStorage.getItem(key);
+    if(!raw)continue;
+    try { loaded.set(id,normalize(JSON.parse(raw),id)) }
+    catch { damaged() }
+   }
+   records.clear();
+   loaded.forEach((item,id)=>records.set(id,item));
+  } catch { useMemory() }
+ }
+ const sorted = [...records.values()].sort((a,b)=>b.date.localeCompare(a.date));
+ state.log = sorted.filter(item=>!item.phase);
+ return sorted.filter(item=>item.phase);
+}
+function selectDraft(draft){
+ state.run = draft ? {...draft} : null;
+ activeId = draft?.entryId ?? null;
+ if(draft)state.mode = draft.mode;
+}
+function save(){
+ if(!state.run)return;
+ Object.assign(state.run,{mode:state.mode,date:new Date().toISOString()});
+ put({...state.run});
+}
+function initialize(){
+ migrate();
+ state.mode = validIndex(Number(readSetting('mode')),2);
+ const drafts = refresh();
+ selectDraft(drafts[0]);
+}
+
+const theme=document.querySelector('#theme');
+document.querySelector('#theme-label').textContent=tr('Theme','Тема');
+theme.add(new Option(tr('System','Как в системе'),'system'));
+theme.add(new Option(tr('Light','Светлая'),'light'));
+theme.add(new Option(tr('Dark','Тёмная'),'dark'));
+const preference=readSetting('theme');
+theme.value=['light','dark'].includes(preference)?preference:'system';
+const darkMedia=matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(){
+ const systemTone=darkMedia.matches?'dark':'light';
+ document.documentElement.dataset.tone=theme.value==='system'?systemTone:theme.value;
+}
+theme.onchange=()=>{
+ applyTheme();
+ writeSetting('theme',theme.value);
+};
+darkMedia.addEventListener('change',applyTheme);
+applyTheme();
+const view=document.querySelector('#view');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const get=id=>cards.find(c=>c.id===id) || ideas.find(c=>c.id===id);
 const btn=(label,fn,cls='')=>`<button class="${cls}" onclick="${fn}">${label}</button>`;
 function show(body,nav=-1){
  view.innerHTML=body;
- document.querySelectorAll('nav button').forEach((el,i)=>el.classList.toggle('on',i===nav));
+ document.querySelectorAll('nav button').forEach((el,i)=>{
+  el.classList.toggle('on',i===nav);
+  if(i===nav)el.setAttribute('aria-current','page');
+  else el.removeAttribute('aria-current');
+ });
+ view.querySelectorAll('button[onclick^="setMode"]').forEach(button=>button.setAttribute("aria-pressed",button.classList.contains("on")));
  view.focus({preventScroll:true});window.scrollTo(0,0);
 }
 function pick(need){
@@ -260,13 +560,21 @@ function pick(need){
  return pool.find(c=>!recent.includes(c.id))||pool[0];
 }
 function home(){
+ releaseDraft();
+ const drafts=refresh();
+ selectDraft(drafts.find(d=>d.entryId===activeId) || drafts[0]);
+ const last=state.log.find(item=>item.note.trim() && !item.recovered);
+ const reminder=last ? `<aside class="note reminder"><strong>${tr('Next time','В следующий раз')} · ${titleOf(last)}</strong><p>${esc(last.note)}</p></aside>` : '';
+ otherDrafts=drafts.filter(d=>d.entryId!==activeId);
  const r=state.run, c=r?get(r.id):pick();
- show(`<section class="hero"><div><div class="meta">${r?'Resume · '+esc(c.title):'Warm-up · 2 minutes'}</div>
- <h1>${r?'Ready to pick up where you left off?':'Start small'}</h1>
+ show(`<section class="hero"><div><div class="meta">${r?tr('Resume · ','Продолжить · ')+esc(c.title):tr('Warm-up · 2 minutes','Разминка · 2 минуты')}</div>
+ <h1>${r?tr('Ready to pick up where you left off?','Продолжим рисунок?'):tr('Start small','Начните с малого')}</h1>
  <p>${esc(c.steps[r?.step||0])}</p>
- <div class="row">${btn(r?'Resume →':'Start drawing →',r?'session()':"start('"+c.id+"')",'cta')}${btn('Choose an exercise','library()')}</div></div>
+ <div class="row">${btn(r?tr('Resume →','Продолжить →'):tr('Start drawing →','Начать рисовать →'),r?'resume()':"start('"+c.id+"')",'cta')}${btn(tr('Choose an exercise','Выбрать упражнение'),'library()')}</div></div>
  ${document.querySelector('#drawing').innerHTML}</section>
- <h2>What’s getting in the way?</h2><div class="grid">${needs.map((n,i)=>btn(`<small>0${i+1} &nbsp; ↗</small>${n}`,'chooseNeed('+i+')','tile')).join('')}</div>`,0);
+ ${otherDrafts.map((d,i)=>btn(tr("Resume · ","Продолжить · ")+titleOf(d),"openOther("+i+")","out")).join("")}
+ ${reminder}
+ <h2>${tr('What’s getting in the way?','Что мешает рисовать?')}</h2><div class="grid">${needs.map((n,i)=>btn(`<small>0${i+1} &nbsp; ↗</small>${n}`,'chooseNeed('+i+')','tile')).join('')}</div>`,0);
 }
 function chooseNeed(index){
  if(index===1)return showIdea(0);
@@ -276,43 +584,111 @@ function chooseNeed(index){
 function showIdea(index){
  const idea=ideas[index];
  const next=(index+1)%ideas.length;
- const label=state.run?.id===idea.id?'Resume sketch':'Start sketching';
+ const label=state.run?.id===idea.id?tr('Resume sketch','Продолжить набросок'):tr('Start sketching','Начать набросок');
  show(`<section class="sheet">
- <div class="meta">Out of ideas · 2 minutes</div>
+ <div class="meta">${tr('Out of ideas · 2 minutes','Нет идей · 2 минуты')}</div>
  <h1>${idea.title}</h1>
  <p class="step">${idea.steps[0]}</p>
- <div class="row">${btn(label,"start('"+idea.id+"')",'cta')}${btn('Another idea','showIdea('+next+')','out')}</div>
+ <div class="row">${btn(label,"start('"+idea.id+"')",'cta')}${btn(tr('Another idea','Другая идея'),'showIdea('+next+')','out')}</div>
  </section>`,0);
 }
 function lowEnergy(){
  show(`<section class="sheet">
- <h1>Low on energy</h1>
- <p>Draw one short line if you feel up to it. You can stop there.</p>
- <div class="row">${btn('Try one line','oneLine()','cta')}${btn('Take a break','home()','out')}</div>
+ <h1>${tr('Low on energy','Мало сил')}</h1>
+ <p>${tr('Draw one short line if you feel up to it. You can stop there.','Если есть силы, проведите одну короткую линию. На этом можно остановиться.')}</p>
+ <div class="row">${btn(tr('Try one line','Провести линию'),'oneLine()','cta')}${btn(tr('Take a break','Отдохнуть'),'home()','out')}</div>
  </section>`,0);
 }
 function oneLine(){
- const continueLabel=state.run?.id==='echo'?'Resume Echo a line':'Continue with Echo a line';
+ const continueLabel=state.run?.id==='echo'?tr('Resume Echo a line','Вернуться к «Эху линии»'):tr('Continue with Echo a line','Перейти к «Эху линии»');
  show(`<section class="sheet">
- <h1>One line</h1>
- <p class="step">Put your pencil or stylus down and pull one short line toward you.</p>
- <div class="row">${btn('Done for now','home()','cta')}${btn(continueLabel,"start('echo')",'out')}</div>
+ <h1>${tr('One line','Одна линия')}</h1>
+ <p class="step">${tr('Put your pencil or stylus down and pull one short line toward you.','Коснитесь листа карандашом или экрана стилусом и проведите короткую линию к себе.')}</p>
+ <div class="row">${btn(tr('Done for now','На сегодня всё'),'home()','cta')}${btn(continueLabel,"start('echo')",'out')}</div>
  </section>`,0);
 }
 function library(n=-1,t=0){
- filter=n;duration=t;
- show(`<h1>Exercises</h1><p>Pick an exercise. The times are just a guide.</p>
- <div class="row">${['All',...needs].map((x,i)=>btn(x,'library('+(i-1)+','+t+')',n===i-1?'on':'')).join('')}</div>
- <hr><div class="row">${[0,2,5,15].map(x=>btn(x?x+' min':'Any length','library('+n+','+x+')',t===x?'on':'')).join('')}</div><br>
- <div class="grid">${cards.filter(c=>(n<0||c.need===n)&&(!t||c.min===t)).map(c=>btn(`<small>${needs[c.need]} · ${c.min} min</small>${c.title}`,"start('"+c.id+"')",'tile')).join('')}</div>`,1)
+ releaseDraft();
+ show(`<h1>${tr('Exercises','Упражнения')}</h1><p>${tr('Pick an exercise. The times are just a guide.','Выберите упражнение. Время указано для ориентира.')}</p>
+ <div class="row">${[tr('All','Все'),...needs].map((x,i)=>btn(x,'library('+(i-1)+','+t+')',n===i-1?'on':'')).join('')}</div>
+ <hr><div class="row">${[0,2,5,15].map(x=>btn(x?x+tr(' min',' мин'):tr('Any length','Любое время'),'library('+n+','+x+')',t===x?'on':'')).join('')}</div><br>
+ <div class="grid">${cards.filter(c=>(n<0||c.need===n)&&(!t||c.min===t)).map(c=>btn(`<small>${needs[c.need]} · ${c.min}${tr(' min',' мин')}</small>${c.title}`,"start('"+c.id+"')",'tile')).join('')}</div>`,1)
+}
+let otherDrafts=[];
+let unlock;
+function releaseDraft(){
+ if(unlock)unlock();
+ unlock=null;
+}
+function openOther(index){
+ selectDraft(otherDrafts[index]);
+ resume();
+}
+let opening=false;
+function editDraft(entryId,action){
+ if(opening)return;
+ if(temporary || !navigator.locks)return action();
+ opening=true;
+ navigator.locks.request(prefix+entryId,{ifAvailable:true},lock=>{
+  opening=false;
+  if(!lock){
+   alert(tr('This draft is open in another tab. Go to Home there first.',
+    'Черновик открыт в другой вкладке. Сначала перейдите там на главную.'));
+   return home();
+  }
+  const held=new Promise(resolve=>{unlock=resolve});
+  action();
+  return held;
+ }).catch(error=>{
+  opening=false;
+  if(error.name!=='SecurityError')throw error;
+  useMemory();
+  action();
+ });
+}
+function resume(){
+ const id=activeId;
+ editDraft(id,()=>{
+  const draft=refresh().find(item=>item.entryId===id);
+  if(!draft)return home();
+  selectDraft(draft);
+  if(draft.phase==='question')question();
+  else session();
+ });
 }
 function start(id){
- if(state.run&&state.run.id===id)return session();
- if(state.run&&!confirm('Replace your current exercise? You’ll lose your progress and any unfinished note.'))return;
- state.run={id,step:0,left:get(id).min*60,end:0,note:''};save();session()
+ if(state.run?.id===id)return resume();
+ const previous=state.run;
+ if(previous&&!confirm(tr('Replace your current exercise? You’ll lose your progress and any unfinished note.',
+ 'Заменить текущее упражнение? Прогресс и незаконченная заметка будут потеряны.')))return;
+ const entryId=activeId || crypto.randomUUID();
+ editDraft(entryId,()=>{
+  if(previous){
+   const latest=refresh().find(item=>item.entryId===entryId);
+   if(!latest || latest.date!==previous.date){
+    alert(tr('This draft changed in another tab. Check it on Home.','Черновик изменился в другой вкладке. Проверьте его на главной.'));
+    return home();
+   }
+  }
+  selectDraft({entryId,id,mode:state.mode,step:0,left:get(id).min*60,end:0,note:'',phase:'draft'});
+  save();
+  session();
+ });
 }
-function discard(){if(confirm('End this session without a journal entry?')){state.run=null;save();home()}}
-function setMode(m){state.mode=m;save();session()}
+function discard(){
+ if(confirm(tr('End this session without a journal entry?','Завершить занятие без записи в журнале?'))){
+  erase(activeId);
+  selectDraft(null);
+  home();
+ }
+}
+function setMode(m){
+ state.mode=m;
+ writeSetting('mode',m);
+ save();
+ session();
+ view.querySelector('[aria-pressed="true"]').focus();
+}
 function move(i){state.run.step=i;save();session()}
 function seconds(r){return r.end?Math.max(0,Math.ceil((r.end-Date.now())/1000)):r.left}
 function toggleTimer(){
@@ -324,56 +700,81 @@ function toggleTimer(){
 function tick(){
  const r=state.run, el=document.querySelector('time');if(!el||!r)return;
  const s=seconds(r);
- el.textContent=s?[Math.floor(s/60),s%60].map(n=>String(n).padStart(2,'0')).join(':'):'Time’s up. Keep drawing if you like.';
+ el.textContent=s?[Math.floor(s/60),s%60].map(n=>String(n).padStart(2,'0')).join(':'):tr('Time’s up. Keep drawing if you like.','Время вышло. Если хочется, продолжайте рисовать.');
  if(!s)document.querySelector('#toggle').hidden=true
 }
 setInterval(tick,500);
 function session(){
  const r=state.run,c=get(r.id),m=state.mode,i=r.step;
- show(`<div class="sheet"><div class="row space"><small>${needs[c.need]} · ${c.min} min</small>${btn('Save for later','home()')}</div>
+ show(`<div class="sheet"><div class="row space"><small>${needs[c.need]} · ${c.min}${tr(' min',' мин')}</small>${btn(tr('Save for later','Отложить'),'home()')}</div>
  <h1>${c.title}</h1>
  <div class="row">${modes.map((x,j)=>btn(x,'setMode('+j+')',j===m?'on':'')).join('')}</div>
- <section class="panel"><div class="meta">Step ${i+1} of 3</div>
+ <section class="panel"><div class="meta">${tr('Step','Шаг')} ${i+1} ${tr('of','из')} 3</div>
  <p class="step">${c.steps[i]}</p>
- ${m===1?'':`<p class="note">${m===0?c.hint:'Try this · '+c.challenge}</p>`}
- ${!i&&c.need===3?'<p><a href="https://www.pinterest.com/" target="_blank" rel="noopener noreferrer">Open Pinterest ↗</a></p><small>Offline? Use a nearby object or a photo on your device. For two references, picture a leaf and a bicycle.</small><br>':''}
- <div class="row space">${i?btn('← Back','move('+(i-1)+')'):''}${i<2?btn('Next →','move('+(i+1)+')','cta'):btn('Finish →','finish()','cta')}</div></section>
- <div class="row space"><div class="row"><time></time><span id="toggle">${btn(r.end?'Pause':r.left===c.min*60?'Start timer':'Resume timer','toggleTimer()','out')}</span></div>
- ${i<2?btn('Finish now','finish()'):''}</div><hr>
- <small>Draw on paper or in your favorite app. The optional timer keeps running when you switch windows.</small>
- ${btn('Discard session','discard()','bad')}</div>`);tick()
+ ${m===1?'':`<p class="note">${m===0?c.hint:tr('Try this · ','Попробуйте · ')+c.challenge}</p>`}
+ ${!i&&c.need===3?`<p><a href="https://www.pinterest.com/" target="_blank" rel="noopener noreferrer">${tr('Open Pinterest ↗','Открыть Pinterest ↗')}</a></p><small>${tr('Offline? Use a nearby object or a photo on your device. For two references, picture a leaf and a bicycle.','Без интернета подойдёт предмет рядом или фото на устройстве. Если нужны два образца, представьте лист и велосипед.')}</small><br>`:''}
+ <div class="row space">${i?btn(tr('← Back','← Назад'),'move('+(i-1)+')'):''}${i<2?btn(tr('Next →','Далее →'),'move('+(i+1)+')','cta'):btn(tr('Finish →','Завершить →'),'finish()','cta')}</div></section>
+ <div class="row space"><div class="row"><time></time><span id="toggle">${btn(r.end?tr('Pause','Пауза'):r.left===c.min*60?tr('Start timer','Запустить таймер'):tr('Resume timer','Продолжить отсчёт'),'toggleTimer()','out')}</span></div>
+ ${i<2?btn(tr('Finish now','Завершить сейчас'),'finish()'):''}</div><hr>
+ <small>${tr('Draw on paper or in your favorite app. The optional timer keeps running when you switch windows.','Рисуйте на бумаге или в любимом приложении. Если запустить таймер, он продолжит отсчёт при смене окна.')}</small>
+ ${btn(tr('Discard session','Удалить черновик'),'discard()','bad')}</div>`);tick()
 }
-const answers=['Yes, I’ll keep drawing','I made a sketch','Not yet','Skip question'];
+const answers=[tr('Yes, I’ll keep drawing','Да, продолжу рисовать'),tr('I made a sketch','Набросок готов'),tr('Not yet','Пока нет'),tr('Skip question','Пропустить вопрос')];
 function finish(){
- const r=state.run;r.left=seconds(r);r.end=0;save();
- show(`<div class="sheet"><div class="meta">${get(r.id).title}</div><h1>Did you get started?</h1>
- <p>Any answer is fine. You don’t need to show your drawing.</p>
- <label>Where would you like to pick up next time? <small>Optional</small>
- <textarea maxlength="400" placeholder="Maybe try longer legs…" oninput="state.run.note=this.value;save()">${esc(r.note)}</textarea></label>
+ const r=state.run;r.left=seconds(r);r.end=0;r.phase="question";save();
+ question();
+}
+function backToExercise(){
+ state.run.phase="draft";save();session();
+}
+function question(){
+ const r=state.run;
+ show(`<div class="sheet"><div class="meta">${get(r.id).title}</div><h1>${tr('Did you get started?','Получилось начать?')}</h1>
+ <p>${tr('Any answer is fine. You don’t need to show your drawing.','Подойдёт любой ответ. Показывать рисунок не нужно.')}</p>
+ <label>${tr('Where would you like to pick up next time?','С чего хотите продолжить в следующий раз?')} <small>${tr('Optional','Необязательно')}</small>
+ <textarea maxlength="400" placeholder="${tr('Maybe try longer legs…','Попробовать сделать ноги длиннее…')}" oninput="state.run.note=this.value;save()">${esc(r.note)}</textarea></label>
  <div class="row">${answers.map((a,i)=>btn(a,'record('+i+')',i===0?'cta':'out')).join('')}</div>
- <hr>${btn('← Back to exercise','session()')}${btn('Discard session','discard()')}</div>`)
+ <hr>${btn(tr('← Back to exercise','← К упражнению'),'backToExercise()')}${btn(tr('Discard session','Удалить черновик'),'discard()')}</div>`)
 }
 function record(a){
  if(!state.run)return;
  const {id,note}=state.run;
- state.log.unshift({id,note,mode:state.mode,answer:a,date:new Date().toISOString()});
- state.run=null;save();
- show(`<div class="sheet"><div class="meta">Journal entry</div><h1>${['Keep going at your own pace','You’ve got a sketch','It’s okay to take a break','See you next time'][a]}</h1>
- ${note?'<p class="entry">'+esc(note)+'</p>':''}<div class="row">${btn('Home','home()','cta')}${btn('Journal','journal()')}${a===2?btn('Try a simple line',"start('echo')"):''}</div></div>`)
+ put({entryId:activeId,id,note,mode:state.mode,answer:a,date:new Date().toISOString()});
+ selectDraft(null);
+ releaseDraft();
+ show(`<div class="sheet"><div class="meta">${tr('Journal entry','Запись в журнале')}</div><h1>${[tr('Keep going at your own pace','Продолжайте в своём темпе'),tr('You’ve got a sketch','Набросок готов'),tr('It’s okay to take a break','Можно отдохнуть'),tr('See you next time','До встречи')][a]}</h1>
+ ${note?'<p class="entry">'+esc(note)+'</p>':''}<div class="row">${btn(tr('Home','Главная'),'home()','cta')}${btn(tr('Journal','Журнал'),'journal()')}${a===2?btn(tr('Try a simple line','Провести линию'),"start('echo')"):''}</div></div>`)
 }
-function removeEntry(i){if(confirm('Delete this journal entry?')){state.log.splice(i,1);save();journal()}}
+function removeEntry(i){if(confirm(tr('Delete this journal entry?','Удалить эту запись из журнала?'))){erase(state.log[i].entryId);journal()}}
 function downloadLog(){
+ journal();
  const a=document.createElement('a');
- a.href=URL.createObjectURL(new Blob([JSON.stringify(state.log.map(x=>({...x,title:get(x.id).title,outcome:answers[x.answer],variant:modes[x.mode]})),null,2)],{type:'application/json'}));
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(state.log.map(x=>({...x,title:get(x.id)?.title || x.id,outcome:answers[x.answer],variant:modes[x.mode]})),null,2)],{type:'application/json'}));
  a.download='ArtUnstuck-journal.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
-function journal(){
- show(`<div class="sheet"><h1>Journal</h1>
- <p>Entries stay in this browser. Moving the file or clearing browser data may erase them.</p>
- ${state.log.length?btn('Download journal · JSON','downloadLog()','out'):'<p>Your notes will appear here after your first session.</p>'+btn('Home','home()','cta')}
- ${state.log.map((x,i)=>`<section class="entry"><small>${new Date(x.date).toLocaleString('en-US')} · ${modes[x.mode]}</small><h2>${get(x.id).title}</h2><p>${x.answer===3?'Skipped':answers[x.answer]}</p><p>${esc(x.note)}</p><div class="row">${btn('Repeat',"start('"+x.id+"')",'out')}${btn('Delete','removeEntry('+i+')','bad')}</div></section>`).join('')}</div>`,2)
+function titleOf(item){
+ return esc(get(item.id)?.title || tr('Unavailable exercise','Недоступное упражнение'));
 }
-home();
+function journal(){
+ releaseDraft();
+ refresh();
+ show(`<div class="sheet"><h1>${tr('Journal','Журнал')}</h1>
+ <p>${tr('Entries stay in this browser. Moving the file or clearing browser data may erase them.','Записи хранятся в этом браузере. Если переместить файл или очистить данные браузера, можно потерять доступ к записям.')}</p>
+ ${state.log.length?btn(tr('Download journal · JSON','Скачать журнал · JSON'),'downloadLog()','out'):`<p>${tr('Your notes will appear here after your first session.','После первого занятия здесь появятся ваши заметки.')}</p>`+btn(tr('Home','Главная'),'home()','cta')}
+ ${state.log.map((x,i)=>`<section class="entry"><small>${x.date?new Date(x.date).toLocaleString(lang):''} · ${modes[x.mode]}</small><h2>${titleOf(x)}</h2><p>${x.recovered?tr('Recovered draft','Восстановленный черновик'):x.answer===3?tr('Skipped','Вопрос пропущен'):answers[x.answer]}</p><p>${esc(x.note)}</p><div class="row">${get(x.id)?btn(tr('Repeat','Повторить'),"start('"+x.id+"')",'out'):''}${btn(tr('Delete','Удалить'),'removeEntry('+i+')','bad')}</div></section>`).join('')}</div>`,2)
+}
+function boot(){
+ initialize();
+ if(state.run?.phase==='question')resume();
+ else home();
+}
+if(!temporary && navigator.locks){
+ navigator.locks.request(prefix+'migration',boot).catch(error=>{
+  if(error.name!=='SecurityError')throw error;
+  useMemory();
+  boot();
+ });
+}else boot();
 
 </script>
 </html>

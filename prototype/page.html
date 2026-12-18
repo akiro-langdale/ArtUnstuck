@@ -58,11 +58,40 @@ hr{border:0;border-top:1px solid var(--rule);margin:24px 0}
  main{padding:25px 0}.row{gap:5px}
 }
 @media(max-width:370px){.hero svg{display:none}.hero h1{max-width:none}.grid{grid-template-columns:1fr}}
+select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:8px;min-height:44px}
+.theme{display:flex;align-items:center;gap:8px;font-size:15px}
+.reminder{margin:0 0 28px;overflow-wrap:anywhere}
+.reminder p,.entry p{white-space:pre-wrap}
+.reminder p{margin:6px 0 0}
+#warning{margin:16px auto;width:min(1040px,91%);color:var(--rust)}
+h1,button,.hero>div{min-width:0;overflow-wrap:anywhere}
+:root{color-scheme:light}
+:root[data-tone=dark]{color-scheme:dark;--paper:#171a24;--ink:#f4f1e8;--blue:#b0bbff;--rust:#ffad8e;--rule:#484e62}
+[data-tone=dark] :is(footer,small){color:#c3c6d6}
+[data-tone=dark] :is(.tile,.out,a,.panel,textarea,select){background:#232838}
+[data-tone=dark] :is(button,a):hover{background:#363e57}
+[data-tone=dark] .on{background:#35416a;color:#ecedff}
+[data-tone=dark] .cta{background:var(--blue);color:#171a24}
+[data-tone=dark] .cta:hover{background:#c9d1ff}
+[data-tone=dark] .note{background:#443827}
+[data-tone=dark] svg{filter:drop-shadow(0 0 1px #fff)}
+[data-tone=dark] svg path[stroke="#3547bd"]{stroke:var(--blue)}
+[data-tone=dark] svg g>path:first-child,[data-tone=dark] svg g>path:nth-child(4){stroke:var(--ink)}
+[data-tone=dark] svg g>path:nth-child(2){fill:var(--ink)}
+@media(max-width:740px){
+ header nav{order:3;width:100%}
+ .theme{font-size:14px}
+ .hero .meta{max-width:68%}
+ .hero h1{font-size:clamp(28px,6vw,42px)}
+}
+@media(max-width:370px){.hero .meta{max-width:none}}
 </style>
 <header><button class="logo" onclick="home()">Art<span>Unstuck</span></button>
-<nav><button onclick="home()">Home</button><button onclick="library()">Exercises</button><button onclick="journal()">Journal</button></nav></header>
+<nav><button onclick="home()">Home</button><button onclick="library()">Exercises</button><button onclick="journal()">Journal</button></nav>
+<label class="theme"><span id="theme-label"></span><select id="theme"></select></label></header>
+<p id="warning" role="alert" hidden></p>
 <main id="view" tabindex="-1"></main>
-<footer><span id="status">Personal sketchbook · Stored in this browser</span><span>ArtUnstuck &nbsp; / &nbsp; Prototype 01</span></footer>
+<footer><span id="status">Personal sketchbook · Stored in this browser</span><span id="version"></span></footer>
 <template id="drawing">
 <svg viewBox="0 0 400 305" aria-hidden="true">
 <defs><pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#bcb8aa"/></pattern></defs>
@@ -81,6 +110,35 @@ hr{border:0;border-top:1px solid var(--rule);margin:24px 0}
 </template>
 <script>
 /*CATALOG*/
+const lang=/^ru(-|$)/i.test(navigator.language)?'ru':'en';
+const tr=(en,ru)=>lang==='ru'?ru:en;
+document.documentElement.lang=lang;
+document.title=tr('ArtUnstuck • Sketchbook','ArtUnstuck • Альбом');
+document.querySelectorAll('nav button').forEach((button,index)=>{
+ button.textContent=[tr('Home','Главная'),tr('Exercises','Упражнения'),tr('Journal','Журнал')][index];
+});
+document.querySelector('#status').textContent=tr('Personal sketchbook · Stored in this browser','Личный альбом · В этом браузере');
+document.querySelector('#version').textContent=tr('ArtUnstuck / Prototype 01','ArtUnstuck / Прототип 01');
+/*RU*/
+/*STORAGE*/
+const theme=document.querySelector('#theme');
+document.querySelector('#theme-label').textContent=tr('Theme','Тема');
+theme.add(new Option(tr('System','Как в системе'),'system'));
+theme.add(new Option(tr('Light','Светлая'),'light'));
+theme.add(new Option(tr('Dark','Тёмная'),'dark'));
+const preference=readSetting('theme');
+theme.value=['light','dark'].includes(preference)?preference:'system';
+const darkMedia=matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(){
+ const systemTone=darkMedia.matches?'dark':'light';
+ document.documentElement.dataset.tone=theme.value==='system'?systemTone:theme.value;
+}
+theme.onchange=()=>{
+ applyTheme();
+ writeSetting('theme',theme.value);
+};
+darkMedia.addEventListener('change',applyTheme);
+applyTheme();
 /*APP*/
 </script>
 </html>

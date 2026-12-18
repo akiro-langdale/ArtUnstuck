@@ -8,6 +8,8 @@
 2. Open the downloaded file in a desktop browser. It contains the entire app, including the exercise library.
 3. Select **Start drawing** and follow the three steps at your own pace. The timer is optional.
 
+The app uses Russian when the browser reports Russian as its primary language and English otherwise. **Theme** follows your system by default. Choose **Light** or **Dark** to keep a specific appearance in this browser.
+
 For example, the first exercise asks you to draw a thumb-sized blob, turn the page and add an eye. One more detail can tell us where the creature is rushing off to.
 
 ## Choose a practice
@@ -35,11 +37,15 @@ Reference exercises let you open Pinterest in a separate tab. You can also use a
 
 The app runs locally without an account or a server. It stores your current session, selected mode and journal entries in your browser when local storage is available. Your drawings stay on paper or in your drawing app.
 
+Leave a short next step when you finish. Home shows your most recent non-empty note with its exercise title. Reloading during the final question brings back the question and unfinished note.
+
+The app migrates the original journal and draft automatically. Each draft and journal entry has its own storage key. Browsers with Web Locks allow one tab at a time to edit a particular draft. Open Home in that tab to release it. If an exercise is missing, its saved note is available in Journal. When storage is blocked, changes last only in the open tab.
+
 Moving the HTML file, switching browsers or clearing browser data can make entries inaccessible. Select **Journal → Download journal · JSON** to keep a readable copy. Prototype 01 supports export only.
 
 ## Development
 
-Edit the [exercise catalog](prototype/catalog.js), [interface](prototype/page.html) or [session logic](prototype/app.js). Rebuild the standalone file from the repository root with Node.js.
+Edit the [exercise catalog](prototype/catalog.js), [Russian translations](prototype/ru.js), [interface](prototype/page.html), [storage](prototype/storage.js) or [session logic](prototype/app.js). Rebuild the standalone file from the repository root with Node.js.
 
 ```sh
 node prototype/build.cjs
