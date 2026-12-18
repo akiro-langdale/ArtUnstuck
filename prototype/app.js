@@ -23,7 +23,22 @@ function home(){
  <p>${esc(c.steps[r?.step||0])}</p>
  <div class="row">${btn(r?'Resume →':'Start drawing →',r?'session()':"start('"+c.id+"')",'cta')}${btn('Choose an exercise','library()')}</div></div>
  ${document.querySelector('#drawing').innerHTML}</section>
- <h2>What’s getting in the way?</h2><div class="grid">${needs.map((n,i)=>btn(`<small>0${i+1} &nbsp; ↗</small>${n}`,"start('"+pick(i).id+"')",'tile')).join('')}</div>`,0);
+ <h2>What’s getting in the way?</h2><div class="grid">${needs.map((n,i)=>btn(`<small>0${i+1} &nbsp; ↗</small>${n}`,i===2?'lowEnergy()':"start('"+pick(i).id+"')",'tile')).join('')}</div>`,0);
+}
+function lowEnergy(){
+ show(`<section class="sheet">
+ <h1>Low on energy</h1>
+ <p>Draw one short line if you feel up to it. You can stop there.</p>
+ <div class="row">${btn('Try one line','oneLine()','cta')}${btn('Take a break','home()','out')}</div>
+ </section>`,0);
+}
+function oneLine(){
+ const continueLabel=state.run?.id==='echo'?'Resume Echo a line':'Continue with Echo a line';
+ show(`<section class="sheet">
+ <h1>One line</h1>
+ <p class="step">Put your pencil or stylus down and pull one short line toward you.</p>
+ <div class="row">${btn('Done for now','home()','cta')}${btn(continueLabel,"start('echo')",'out')}</div>
+ </section>`,0);
 }
 function library(n=-1,t=0){
  filter=n;duration=t;
