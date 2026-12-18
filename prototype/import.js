@@ -159,9 +159,11 @@ async function reviewBackup(rows,approved){
   if(unsaved.size){
    importScreen(summary+tr(' Matching entries are only in this tab. Free up space and retry saving them before importing.',
     ' Совпавшие записи есть только в этой вкладке. Освободите место и повторите их сохранение перед импортом.'));
-   return importAction(tr('Retry saving','Повторить сохранение'),()=>{
-    for(const entry of unsaved)retry(entry);
-    reviewBackup(rows);
+   return importAction(tr('Retry saving','Повторить сохранение'),async()=>{
+    const preview=view.firstElementChild;
+    const saved=[...unsaved].filter(entry=>retry(entry) && !pending.has(entry.entryId));
+    await confirmJournal(saved);
+    if(preview.isConnected)reviewBackup(rows);
    });
   }
   if(!count)return importScreen(summary+' '+tr('Nothing to add.','Добавлять нечего.'));
@@ -173,11 +175,16 @@ async function reviewBackup(rows,approved){
    return importAction(tr('Add entries','Добавить записи'),()=>reviewBackup(rows,new Set(additions.map(x=>x.entryId))));
   }
   // Write only new journal keys. Retry scans the journal again after a partial write.
-  for(const entry of additions){
-   if(current(entry.entryId))throw new Error('Journal changed');
-   localStorage.setItem(prefix+'entry:'+entry.entryId,JSON.stringify(entry));
-   added++;
+  try {
+   for(const entry of additions){
+    if(current(entry.entryId))throw new Error('Journal changed');
+    localStorage.setItem(prefix+'entry:'+entry.entryId,JSON.stringify(entry));
+    added++;
+   }
+  } finally {
+   await confirmJournal(additions.slice(0,added));
   }
+  if(!screen.isConnected)return;
   importScreen(tr(`Added: ${added}. Duplicates skipped: ${duplicates}.`,
    `Добавлено: ${added}. Пропущено повторов: ${duplicates}.`));
  } catch {

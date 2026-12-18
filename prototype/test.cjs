@@ -37,6 +37,7 @@ const assert=require('node:assert/strict');
  const [download]=await Promise.all([p.waitForEvent('download'),hit('Download journal · JSON')]);
  const backup=require('node:fs').readFileSync(await download.path());
  const [entry]=JSON.parse(backup);
+ await checkAndroidRecovery(browser,p.url());
  await checkImport(browser,p.url(),backup);
  await checkDraftConflict(browser,p.url());
  for(const locale of ['en-US','ru-RU'])await checkPendingImport(browser,p.url(),locale);
@@ -133,6 +134,123 @@ const assert=require('node:assert/strict');
 })().catch(err=>{console.error(err);process.exitCode=1});
 
 const click=(page,name)=>page.getByRole('button',{name,exact:true}).click();
+async function checkAndroidRecovery(browser,url){
+ const options={offline:true,locale:'en-US',userAgent:'Mozilla/5.0 (Linux; Android 17) Chrome/145.0 Mobile'};
+ const context=await browser.newContext(options);
+ context.setDefaultTimeout(5000);
+ let page=await context.newPage();
+ const open=async()=>{
+  await page.goto(url);
+  await page.locator('h1').waitFor();
+ };
+ const journal=()=>page.locator('nav').getByText('Journal').click();
+ const saved=()=>page.getByText('Saved to your journal in this browser.',{exact:true}).waitFor();
+ await open();
+ await click(page,'Start drawing →');
+ await click(page,'Finish now');
+ const draft=await page.evaluate(()=>Object.entries(localStorage).find(([key])=>key.includes(':draft:')));
+ await page.fill('#note','keep after restart');
+ await click(page,'I made a sketch');
+ await saved();
+ await journal();
+ const backup=await exportJournal(page);
+ // Simulate Chrome reopening an older localStorage snapshot after a force-stop.
+ // Only the previous, empty question made it to disk.
+ const restart=async previous=>{
+  await page.evaluate(([id,previous])=>{
+   localStorage.removeItem('artunstuck:2:entry:'+id);
+   if(previous)localStorage.setItem(...previous);
+  },[backup[0].entryId,previous]);
+  await page.close();
+  page=await context.newPage();
+  await open();
+ };
+ await restart(draft);
+ assert.equal(await page.locator('.reminder p').count(),1,'completion must win over the old question');
+ await journal();
+ assert.deepEqual(await exportJournal(page),backup);
+ assert.match(await uploadJournal(page,backup),/New entries: 0. Duplicates: 1/);
+ await click(page,'Back to journal');
+ const result=await page.evaluate(()=>Object.entries(localStorage).find(([key])=>key.includes(':entry:')));
+ page.once('dialog',dialog=>dialog.accept());
+ await click(page,'Delete');
+ await page.getByText(/Your notes will appear/).waitFor();
+ // A force-stop may also roll a deletion back to the exact saved value.
+ await page.evaluate(pair=>localStorage.setItem(...pair),result);
+ await page.reload();
+ await journal();
+ assert.equal(await page.locator('.entry').count(),0,'deleted entries must stay deleted');
+ await uploadJournal(page,backup);
+ await click(page,'Add entries');
+ await page.getByText(/Added: 1/).waitFor();
+ await restart(null);
+ await journal();
+ assert.deepEqual(await exportJournal(page),backup);
+ // A newer independent draft must not be overwritten by an older recovery copy.
+ const newer={...JSON.parse(draft[1]),date:'2099-01-01T00:00:00Z',note:'newer'};
+ await restart([draft[0],JSON.stringify(newer)]);
+ assert.equal(await page.locator('#note').inputValue(),'newer');
+ await page.evaluate(()=>{
+  const write=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(key,value){
+   Storage.prototype.setItem=write;
+   throw new DOMException('Full','QuotaExceededError');
+  };
+ });
+ await click(page,'Skip question');
+ await click(page,'Retry saving');
+ await saved();
+ await restart(null);
+ assert.equal(await page.locator('.reminder p').innerText(),'newer');
+ // Recovery can still be exported and deleted when the local cache is full.
+ await context.addInitScript(()=>{
+  Storage.prototype.setItem=()=>{throw new DOMException('Full','QuotaExceededError')};
+ });
+ await restart(null);
+ await journal();
+ assert.equal((await exportJournal(page))[0].note,'newer');
+ page.once('dialog',dialog=>dialog.accept());
+ await click(page,'Delete');
+ await page.getByText(/Your notes will appear/).waitFor();
+ await page.reload();
+ await journal();
+ assert.equal(await page.locator('.entry').count(),0,'deleted recovery must not return');
+ await context.close();
+
+ const denied=await browser.newPage(options);
+ denied.setDefaultTimeout(5000);
+ await denied.addInitScript(()=>Object.defineProperty(window,'indexedDB',{get(){throw new DOMException('Denied','SecurityError')}}));
+ await denied.goto(url);
+ await click(denied,'Start drawing →');
+ await click(denied,'Finish now');
+ await denied.fill('#note','available locally');
+ await click(denied,'Skip question');
+ assert.match(await denied.locator('main [role=status]').innerText(),/Download your journal/);
+ await denied.locator('nav').getByText('Journal').click();
+ assert.equal((await exportJournal(denied))[0].note,'available locally');
+ await denied.close();
+
+ const aborted=await browser.newPage({...options,locale:'ru-RU'});
+ aborted.setDefaultTimeout(5000);
+ await aborted.goto(url);
+ await click(aborted,'Начать рисовать →');
+ await click(aborted,'Завершить сейчас');
+ await aborted.evaluate(()=>{
+  const put=IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put=function(...args){
+   const request=put.apply(this,args);
+   window.durability=this.transaction.durability;
+   this.transaction.abort();
+   return request;
+  };
+ });
+ await click(aborted,'Набросок готов');
+ assert.match(await aborted.locator('main [role=status]').innerText(),/Скачайте журнал/);
+ assert.equal(await aborted.evaluate(()=>window.durability),'strict');
+ await aborted.close();
+ console.log('OK: Android rollback recovery, delete, import and unavailable IndexedDB');
+}
+
 async function checkStorage(browser,url){
  const context=await browser.newContext({offline:true,locale:'en-US'});
  context.setDefaultTimeout(10000);

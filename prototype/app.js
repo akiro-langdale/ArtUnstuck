@@ -5,6 +5,9 @@ const btn=(label,fn,cls='')=>`<button class="${cls}" onclick="${fn}">${label}</b
 function show(body,nav=-1,focus="h1"){
  const firstScreen=!view.firstElementChild;
  view.innerHTML=body;
+ // Firefox can restart forward Tab at the caret left by removed content.
+ const selection=window.getSelection();
+ if(selection?.isCollapsed && selection.anchorNode===view)selection.removeAllRanges();
  document.querySelectorAll('nav button').forEach((el,i)=>{
   el.classList.toggle('on',i===nav);
   if(i===nav)el.setAttribute('aria-current','page');
@@ -238,18 +241,19 @@ async function record(a){
  if(result==='conflict')return home();
  selectDraft(null);
  releaseDraft();
+ const screen=view.firstElementChild;
+ screen.inert=true;
+ let confirmed=true;
  if(result==='pending'){
   // Derive the same fallback key as an import of this result alongside its draft.
   const queued=pending.get(entry.entryId);
-  const screen=view.firstElementChild;
-  screen.inert=true;
   try { queued.copyId=await restoredId(entry) }
   catch { useMemory() }
-  if(!screen.isConnected)return;
- }
- completion(entry);
+ }else confirmed=await confirmJournal([entry]);
+ if(screen.isConnected)completion(entry,confirmed);
 }
-function saveStatus(entry,index=-1){
+function saveStatus(entry,index=-1,confirmed=true){
+ if(!confirmed)return '<p role="status">'+recoveryNotice+'</p>';
  const retry=index<0?'retryCompletion()':'retryJournal('+index+')';
  return pending.get(entry.entryId)?.record===entry
   ? '<p role="status">'+tr('Not saved to this browser. Download your journal before closing this tab.',
@@ -264,24 +268,37 @@ function retry(entry){
  if(result==='saved' && !pending.size)document.querySelector('#warning').hidden=true;
  return result!=='conflict';
 }
-function retryJournal(index){
- retry(state.log[index]);
- journal();
+async function retryJournal(index){
+ const entry=state.log[index];
+ const screen=view.firstElementChild;
+ if(retry(entry) && !pending.has(entry.entryId))await confirmJournal([entry]);
+ if(screen.isConnected)journal();
 }
 let lastCompletion;
-function retryCompletion(){
- if(retry(lastCompletion))completion(lastCompletion);
- else journal();
+async function retryCompletion(){
+ const entry=lastCompletion;
+ const screen=view.firstElementChild;
+ if(!retry(entry))return journal();
+ const confirmed=pending.has(entry.entryId) || await confirmJournal([entry]);
+ if(screen.isConnected)completion(entry,confirmed);
 }
-function completion(entry){
+function completion(entry,confirmed=true){
  lastCompletion=entry;
  const {answer:a,note}=entry;
  show(`<div class="sheet"><div class="meta">${tr('Journal entry','Запись в журнале')}</div><h1>${[tr('Keep going at your own pace','Продолжайте в своём темпе'),tr('You’ve got a sketch','Набросок готов'),tr('It’s okay to take a break','Можно отдохнуть'),tr('See you next time','До встречи')][a]}</h1>
- ${saveStatus(entry)}${note?'<p class="entry">'+esc(note)+'</p>':''}<div class="row">${btn(tr('Home','Главная'),'home()','cta')}${btn(tr('Journal','Журнал'),'journal()')}${a===2?btn(tr('Try a simple line','Провести линию'),"start('echo')"):''}</div></div>`)
+ ${saveStatus(entry,-1,confirmed)}${note?'<p class="entry">'+esc(note)+'</p>':''}<div class="row">${btn(tr('Home','Главная'),'home()','cta')}${btn(tr('Journal','Журнал'),'journal()')}${a===2?btn(tr('Try a simple line','Провести линию'),"start('echo')"):''}</div></div>`)
 }
-function removeEntry(i){
+async function removeEntry(i){
  if(!confirm(tr('Delete this journal entry?','Удалить эту запись из журнала?')))return;
- erase(state.log[i],versions.get(state.log[i]));
+ const entry=state.log[i],expected=versions.get(entry);
+ const screen=view.firstElementChild;
+ if(journalDB && (expected || pending.get(entry.entryId)?.fromRecovery)){
+  try {
+   if(!await markDeleted(entry,expected))return changed();
+  } catch { return storageWarning(tr('Could not delete this item. Try again.','Не удалось удалить запись. Попробуйте ещё раз.')) }
+ }
+ erase(entry,expected);
+ if(!screen.isConnected)return;
  const next=Math.min(i,state.log.length-2);
  journal(next<0?'h1':'#entry-'+next);
 }

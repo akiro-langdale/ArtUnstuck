@@ -45,6 +45,8 @@ If another tab changes, completes or deletes a draft while you type a note or ha
 
 After finishing, check the save status. If the entry could not be saved, keep the tab open and select **Retry saving** on the completion screen or in Journal. You can also download the journal with the pending entry before closing or reloading the tab.
 
+On Android, the app also keeps a local recovery copy of new and imported journal results in IndexedDB. It waits for the transaction to finish before confirming a save. If Chrome stops and reopens an older draft, the app checks the recovery copy on startup. Deleting a saved entry replaces its recovery text with an ID and a digest so an interrupted deletion can be repeated. If recovery is unavailable, the app warns you to download the journal. Keep a separate backup before clearing browser data or changing devices.
+
 Moving the HTML file, switching browsers or clearing browser data can make entries inaccessible. Select **Journal → Download journal · JSON** to keep a readable copy. The backup includes journal entries and recovered notes. Unfinished sessions and preferences stay in the original browser.
 
 Large journals are split into numbered JSON files. Download every part and import each one separately. A single entry larger than 10 MB is marked for reading only. Migrated and recovered notes keep their full text even if they exceed the current 400-character input limit.
@@ -73,8 +75,8 @@ Edit the [exercise catalog](prototype/catalog.js), [Russian translations](protot
 | --- | --- |
 | `npm run check:build` | Compares the standalone file byte for byte with the expected build without overwriting it. |
 | `npm run test:db` | Exercises the experimental [SQLite schema](prototype/schema.sql) in memory. |
-| `npm run test:browser` | Runs the full Chromium suite, including offline use, imports, multiple tabs and simulated storage quota errors. Set `CHANNEL=msedge` to use installed Edge or `PREVIEW=1` for screenshots. |
-| `npm run test:a11y` | Checks English and Russian keyboard navigation, focus, accessible names, theme changes, a 400-character note and 320 px layouts in Chromium. Runs axe-core on key screens. |
+| `npm run test:browser` | Runs the full Chromium suite, including offline use, imports, multiple tabs, storage quota errors and simulated rollback of Android local storage. Set `CHANNEL=msedge` to use installed Edge or `PREVIEW=1` for screenshots. |
+| `npm run test:a11y` | Checks English and Russian keyboard navigation, focus, accessible names, theme changes, a 400-character note and 320 px layouts in Chromium and Firefox. Runs axe-core on key screens. |
 | `npm run test:storage` | Opens a temporary HTML copy in Chromium, Firefox and WebKit. Checks Web Locks, reload, malformed journal data, renaming and restoring the original filename. |
 
 The accessibility checks use a reduced viewport to simulate keyboard space. Screen reader speech and a physical phone keyboard still require manual testing.

@@ -498,7 +498,7 @@ function persist(record,expected){
   }
   localStorage.setItem(key,raw);
  } catch {
-  pending.set(id,{record,expected,copyId:pending.get(id)?.copyId});
+  pending.set(id,{...pending.get(id),record,expected});
   useMemory();
   return 'pending';
  }
@@ -651,7 +651,92 @@ function save({noteEdited=false}={}){
  if(result==='saved')activeVersion=versions.get(record);
  return true;
 }
+// Android Chrome can restart with an older localStorage snapshot after a force-stop.
+// Keep completed results in a separate, strictly committed store on that platform.
+const androidJournal=location.protocol==='content:' || /Android/i.test(navigator.userAgent);
+let journalDB;
+const recoveryNotice=tr('Could not confirm recovery after a browser restart. Download your journal before closing this tab.',
+ 'Восстановление после перезапуска браузера не подтверждено. Скачайте журнал перед закрытием вкладки.');
+function journalTransaction(action){
+ return new Promise((resolve,reject)=>{
+  const tx=journalDB.transaction('entries','readwrite',{durability:'strict'});
+  tx.oncomplete=()=>resolve();
+  tx.onabort=()=>reject(tx.error);
+  const store=tx.objectStore('entries');
+  try { action(store) }
+  catch(error){tx.abort();reject(error)}
+ });
+}
+async function recoverEntry(entry){
+ const id=entry.entryId;
+ const version=current(id);
+ if(entry.deleted){
+  // Replay only the exact deletion. A reimport replaces this marker.
+  if(version && await contentId('deleted',version.raw)===entry.deleted)erase({entryId:id},version);
+  return;
+ }
+ if(version){
+  const item=decode(version,id);
+  // Never overwrite another result or a newer, independent draft.
+  if(!item.phase || item.id!==entry.id || Date.parse(item.date)>Date.parse(entry.date))return;
+ }
+ const key=prefix+'entry:'+id;
+ try {
+  localStorage.setItem(key,JSON.stringify(entry));
+ } catch {
+  // Keep the durable entry accessible for export even when localStorage is full.
+  pending.set(id,{record:entry,expected:version,fromRecovery:true});
+  useMemory();
+  return;
+ }
+ cleanup(id,key);
+}
+async function recoverJournal(){
+ if(!androidJournal)return;
+ try {
+  journalDB=await new Promise((resolve,reject)=>{
+   const request=indexedDB.open(prefix+'journal',1);
+   request.onupgradeneeded=()=>request.result.createObjectStore('entries',{keyPath:'entryId'});
+   request.onsuccess=()=>resolve(request.result);
+   request.onerror=request.onblocked=()=>reject();
+  });
+  journalDB.onversionchange=()=>journalDB.close();
+  const records=await new Promise((resolve,reject)=>{
+   const request=journalDB.transaction('entries').objectStore('entries').getAll();
+   request.onsuccess=()=>resolve(request.result);
+   request.onerror=()=>reject(request.error);
+  });
+  for(const entry of records){
+   try { await recoverEntry(entry) }
+   catch { storageWarning(recoveryNotice) }
+  }
+ } catch { storageWarning(recoveryNotice) }
+}
+async function markDeleted(entry,expected){
+ // Keep only an ID and digest, never the deleted text.
+ const deleted=expected && await contentId('deleted',expected.raw);
+ if(!same(current(entry.entryId),expected))return false;
+ await journalTransaction(store=>{
+  if(deleted)store.put({entryId:entry.entryId,deleted});
+  else store.delete(entry.entryId);
+ });
+ return true;
+}
+async function confirmJournal(entries){
+ if(!androidJournal || !entries.length)return true;
+ try {
+  await journalTransaction(store=>{
+   for(const entry of entries)store.put(entry);
+  });
+  return true;
+ } catch {
+  storageWarning(recoveryNotice);
+  return false;
+ }
+}
+
 async function initialize(){
+ await recoverJournal();
  await migrate();
  state.mode=validIndex(Number(readSetting('mode')),2);
  selectDraft(refresh()[0]);
@@ -836,9 +921,11 @@ async function reviewBackup(rows,approved){
   if(unsaved.size){
    importScreen(summary+tr(' Matching entries are only in this tab. Free up space and retry saving them before importing.',
     ' Совпавшие записи есть только в этой вкладке. Освободите место и повторите их сохранение перед импортом.'));
-   return importAction(tr('Retry saving','Повторить сохранение'),()=>{
-    for(const entry of unsaved)retry(entry);
-    reviewBackup(rows);
+   return importAction(tr('Retry saving','Повторить сохранение'),async()=>{
+    const preview=view.firstElementChild;
+    const saved=[...unsaved].filter(entry=>retry(entry) && !pending.has(entry.entryId));
+    await confirmJournal(saved);
+    if(preview.isConnected)reviewBackup(rows);
    });
   }
   if(!count)return importScreen(summary+' '+tr('Nothing to add.','Добавлять нечего.'));
@@ -850,11 +937,16 @@ async function reviewBackup(rows,approved){
    return importAction(tr('Add entries','Добавить записи'),()=>reviewBackup(rows,new Set(additions.map(x=>x.entryId))));
   }
   // Write only new journal keys. Retry scans the journal again after a partial write.
-  for(const entry of additions){
-   if(current(entry.entryId))throw new Error('Journal changed');
-   localStorage.setItem(prefix+'entry:'+entry.entryId,JSON.stringify(entry));
-   added++;
+  try {
+   for(const entry of additions){
+    if(current(entry.entryId))throw new Error('Journal changed');
+    localStorage.setItem(prefix+'entry:'+entry.entryId,JSON.stringify(entry));
+    added++;
+   }
+  } finally {
+   await confirmJournal(additions.slice(0,added));
   }
+  if(!screen.isConnected)return;
   importScreen(tr(`Added: ${added}. Duplicates skipped: ${duplicates}.`,
    `Добавлено: ${added}. Пропущено повторов: ${duplicates}.`));
  } catch {
@@ -872,6 +964,9 @@ const btn=(label,fn,cls='')=>`<button class="${cls}" onclick="${fn}">${label}</b
 function show(body,nav=-1,focus="h1"){
  const firstScreen=!view.firstElementChild;
  view.innerHTML=body;
+ // Firefox can restart forward Tab at the caret left by removed content.
+ const selection=window.getSelection();
+ if(selection?.isCollapsed && selection.anchorNode===view)selection.removeAllRanges();
  document.querySelectorAll('nav button').forEach((el,i)=>{
   el.classList.toggle('on',i===nav);
   if(i===nav)el.setAttribute('aria-current','page');
@@ -1105,18 +1200,19 @@ async function record(a){
  if(result==='conflict')return home();
  selectDraft(null);
  releaseDraft();
+ const screen=view.firstElementChild;
+ screen.inert=true;
+ let confirmed=true;
  if(result==='pending'){
   // Derive the same fallback key as an import of this result alongside its draft.
   const queued=pending.get(entry.entryId);
-  const screen=view.firstElementChild;
-  screen.inert=true;
   try { queued.copyId=await restoredId(entry) }
   catch { useMemory() }
-  if(!screen.isConnected)return;
- }
- completion(entry);
+ }else confirmed=await confirmJournal([entry]);
+ if(screen.isConnected)completion(entry,confirmed);
 }
-function saveStatus(entry,index=-1){
+function saveStatus(entry,index=-1,confirmed=true){
+ if(!confirmed)return '<p role="status">'+recoveryNotice+'</p>';
  const retry=index<0?'retryCompletion()':'retryJournal('+index+')';
  return pending.get(entry.entryId)?.record===entry
   ? '<p role="status">'+tr('Not saved to this browser. Download your journal before closing this tab.',
@@ -1131,24 +1227,37 @@ function retry(entry){
  if(result==='saved' && !pending.size)document.querySelector('#warning').hidden=true;
  return result!=='conflict';
 }
-function retryJournal(index){
- retry(state.log[index]);
- journal();
+async function retryJournal(index){
+ const entry=state.log[index];
+ const screen=view.firstElementChild;
+ if(retry(entry) && !pending.has(entry.entryId))await confirmJournal([entry]);
+ if(screen.isConnected)journal();
 }
 let lastCompletion;
-function retryCompletion(){
- if(retry(lastCompletion))completion(lastCompletion);
- else journal();
+async function retryCompletion(){
+ const entry=lastCompletion;
+ const screen=view.firstElementChild;
+ if(!retry(entry))return journal();
+ const confirmed=pending.has(entry.entryId) || await confirmJournal([entry]);
+ if(screen.isConnected)completion(entry,confirmed);
 }
-function completion(entry){
+function completion(entry,confirmed=true){
  lastCompletion=entry;
  const {answer:a,note}=entry;
  show(`<div class="sheet"><div class="meta">${tr('Journal entry','Запись в журнале')}</div><h1>${[tr('Keep going at your own pace','Продолжайте в своём темпе'),tr('You’ve got a sketch','Набросок готов'),tr('It’s okay to take a break','Можно отдохнуть'),tr('See you next time','До встречи')][a]}</h1>
- ${saveStatus(entry)}${note?'<p class="entry">'+esc(note)+'</p>':''}<div class="row">${btn(tr('Home','Главная'),'home()','cta')}${btn(tr('Journal','Журнал'),'journal()')}${a===2?btn(tr('Try a simple line','Провести линию'),"start('echo')"):''}</div></div>`)
+ ${saveStatus(entry,-1,confirmed)}${note?'<p class="entry">'+esc(note)+'</p>':''}<div class="row">${btn(tr('Home','Главная'),'home()','cta')}${btn(tr('Journal','Журнал'),'journal()')}${a===2?btn(tr('Try a simple line','Провести линию'),"start('echo')"):''}</div></div>`)
 }
-function removeEntry(i){
+async function removeEntry(i){
  if(!confirm(tr('Delete this journal entry?','Удалить эту запись из журнала?')))return;
- erase(state.log[i],versions.get(state.log[i]));
+ const entry=state.log[i],expected=versions.get(entry);
+ const screen=view.firstElementChild;
+ if(journalDB && (expected || pending.get(entry.entryId)?.fromRecovery)){
+  try {
+   if(!await markDeleted(entry,expected))return changed();
+  } catch { return storageWarning(tr('Could not delete this item. Try again.','Не удалось удалить запись. Попробуйте ещё раз.')) }
+ }
+ erase(entry,expected);
+ if(!screen.isConnected)return;
  const next=Math.min(i,state.log.length-2);
  journal(next<0?'h1':'#entry-'+next);
 }

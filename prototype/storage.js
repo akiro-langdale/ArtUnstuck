@@ -81,7 +81,7 @@ function persist(record,expected){
   }
   localStorage.setItem(key,raw);
  } catch {
-  pending.set(id,{record,expected,copyId:pending.get(id)?.copyId});
+  pending.set(id,{...pending.get(id),record,expected});
   useMemory();
   return 'pending';
  }
@@ -234,7 +234,92 @@ function save({noteEdited=false}={}){
  if(result==='saved')activeVersion=versions.get(record);
  return true;
 }
+// Android Chrome can restart with an older localStorage snapshot after a force-stop.
+// Keep completed results in a separate, strictly committed store on that platform.
+const androidJournal=location.protocol==='content:' || /Android/i.test(navigator.userAgent);
+let journalDB;
+const recoveryNotice=tr('Could not confirm recovery after a browser restart. Download your journal before closing this tab.',
+ 'Восстановление после перезапуска браузера не подтверждено. Скачайте журнал перед закрытием вкладки.');
+function journalTransaction(action){
+ return new Promise((resolve,reject)=>{
+  const tx=journalDB.transaction('entries','readwrite',{durability:'strict'});
+  tx.oncomplete=()=>resolve();
+  tx.onabort=()=>reject(tx.error);
+  const store=tx.objectStore('entries');
+  try { action(store) }
+  catch(error){tx.abort();reject(error)}
+ });
+}
+async function recoverEntry(entry){
+ const id=entry.entryId;
+ const version=current(id);
+ if(entry.deleted){
+  // Replay only the exact deletion. A reimport replaces this marker.
+  if(version && await contentId('deleted',version.raw)===entry.deleted)erase({entryId:id},version);
+  return;
+ }
+ if(version){
+  const item=decode(version,id);
+  // Never overwrite another result or a newer, independent draft.
+  if(!item.phase || item.id!==entry.id || Date.parse(item.date)>Date.parse(entry.date))return;
+ }
+ const key=prefix+'entry:'+id;
+ try {
+  localStorage.setItem(key,JSON.stringify(entry));
+ } catch {
+  // Keep the durable entry accessible for export even when localStorage is full.
+  pending.set(id,{record:entry,expected:version,fromRecovery:true});
+  useMemory();
+  return;
+ }
+ cleanup(id,key);
+}
+async function recoverJournal(){
+ if(!androidJournal)return;
+ try {
+  journalDB=await new Promise((resolve,reject)=>{
+   const request=indexedDB.open(prefix+'journal',1);
+   request.onupgradeneeded=()=>request.result.createObjectStore('entries',{keyPath:'entryId'});
+   request.onsuccess=()=>resolve(request.result);
+   request.onerror=request.onblocked=()=>reject();
+  });
+  journalDB.onversionchange=()=>journalDB.close();
+  const records=await new Promise((resolve,reject)=>{
+   const request=journalDB.transaction('entries').objectStore('entries').getAll();
+   request.onsuccess=()=>resolve(request.result);
+   request.onerror=()=>reject(request.error);
+  });
+  for(const entry of records){
+   try { await recoverEntry(entry) }
+   catch { storageWarning(recoveryNotice) }
+  }
+ } catch { storageWarning(recoveryNotice) }
+}
+async function markDeleted(entry,expected){
+ // Keep only an ID and digest, never the deleted text.
+ const deleted=expected && await contentId('deleted',expected.raw);
+ if(!same(current(entry.entryId),expected))return false;
+ await journalTransaction(store=>{
+  if(deleted)store.put({entryId:entry.entryId,deleted});
+  else store.delete(entry.entryId);
+ });
+ return true;
+}
+async function confirmJournal(entries){
+ if(!androidJournal || !entries.length)return true;
+ try {
+  await journalTransaction(store=>{
+   for(const entry of entries)store.put(entry);
+  });
+  return true;
+ } catch {
+  storageWarning(recoveryNotice);
+  return false;
+ }
+}
+
 async function initialize(){
+ await recoverJournal();
  await migrate();
  state.mode=validIndex(Number(readSetting('mode')),2);
  selectDraft(refresh()[0]);

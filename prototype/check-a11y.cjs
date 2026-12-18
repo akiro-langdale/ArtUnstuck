@@ -1,4 +1,4 @@
-const {chromium}=require('playwright');
+const {chromium,firefox}=require('playwright');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -110,6 +110,7 @@ async function check(browser,locale){
    write.call(this,key,value);
   };
  });
+ // After deleting the last entry, forward Tab must still reach the header.
  await reach(p.getByRole('combobox'));
  await press('ArrowDown');
  assert.match(await p.getByRole('alert').innerText(),ru?/сохранить настройку/:/preference/);
@@ -132,7 +133,10 @@ async function check(browser,locale){
  console.log('OK:',locale,'keyboard journey, labels, focus, 400 characters, 320px, both themes and axe');
 }
 (async()=>{
- const browser=await chromium.launch();
- try { for(const locale of ['en-US','ru-RU'])await check(browser,locale) }
- finally { await browser.close() }
+ for(const engine of [firefox,chromium]){
+  const browser=await engine.launch();
+  console.log(engine.name(),browser.version());
+  try { for(const locale of ['en-US','ru-RU'])await check(browser,locale) }
+  finally { await browser.close() }
+ }
 })().catch(error=>{console.error(error);process.exitCode=1});
