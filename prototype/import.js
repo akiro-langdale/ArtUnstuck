@@ -1,4 +1,5 @@
 const backupLimit=10*1024*1024;
+const backupRows=10000;
 
 function validBackupDate(date){
  if(typeof date!=='string')return false;
@@ -10,10 +11,12 @@ function backupEntry(row){
  if(!row || typeof row!=='object' || Array.isArray(row) || 'phase' in row)return null;
  const {entryId,id,note,mode,answer,date,recovered=false}=row;
  if(typeof id!=='string' || !id.trim() || id.length>256 ||
-    typeof note!=='string' || note.length>400 ||
+    typeof note!=='string' ||
     ![0,1,2].includes(mode) || ![0,1,2,3].includes(answer) ||
     typeof recovered!=='boolean')return null;
  if(entryId!==undefined && (typeof entryId!=='string' || !/^[a-zA-Z0-9_.-]{1,128}$/.test(entryId)))return null;
+ // Migrated archives can predate the editor limit. The file size cap still applies.
+ if(note.length>400 && !recovered && !/^(?:legacy|restored)-/.test(entryId))return null;
  // Migrated notes may have no known date. Never invent one.
  if(!validBackupDate(date) && !(date==='' && (recovered || entryId?.startsWith('legacy-'))))return null;
  for(const field of ['title','variant','outcome']){
@@ -25,6 +28,9 @@ function signature(entry){
  const {date,id,mode,answer,note}=entry;
  return JSON.stringify([date?Date.parse(date):null,id,mode,answer,note]);
 }
+function sameResult(a,b){
+ return !a.phase && !b.phase && signature(a)===signature(b) && !!a.recovered===!!b.recovered;
+}
 function restoredId(row){
  return contentId('restored',JSON.stringify([row.entryId,signature(row),!!row.recovered]));
 }
@@ -32,7 +38,15 @@ async function importPlan(rows){
  const drafts=refresh();
  const byId=new Map([...drafts,...state.log].map(item=>[item.entryId,item]));
  const contents=new Map(state.log.map(x=>[signature(x),x]));
- const legacy=new Map(state.log.filter(x=>x.entryId.startsWith('imported-')).map(x=>[signature(x),x]));
+ const legacy=new Map();
+ const incoming=new Set(rows.filter(x=>x?.entryId).map(signature));
+ const imported=state.log.filter(x=>/^imported-[a-f0-9]{64}$/.test(x.entryId) && incoming.has(signature(x)));
+ for(let i=0;i<imported.length;i+=100){
+  await Promise.all(imported.slice(i,i+100).map(async entry=>{
+   const key=signature(entry);
+   if(entry.entryId===await contentId('imported',key))legacy.set(key,entry);
+  }));
+ }
  // Only hash possible originals when the file contains restored IDs.
  const restoredKeys=new Set(rows.filter(x=>x?.entryId?.startsWith('restored-')).map(signature));
  const originals=new Map();
@@ -61,11 +75,13 @@ async function importPlan(rows){
    sources.set(id,row.copyId);
    // A failed completion can leave its own unfinished exercise in storage.
    if(original?.phase && original.id!==row.id){errors++;continue}
-   if(original?.phase || (!original && byId.has(row.copyId)))id=row.copyId;
+   // The draft may since have been completed with a different answer.
+   // Check the derived ID and validate its contents below before accepting a match.
+   if(original?.phase || (byId.has(row.copyId) && (!original || !sameResult(original,row))))id=row.copyId;
   }
   const existing=byId.get(id) || originals.get(id);
   if(existing){
-   if(existing.phase || signature(existing)!==key || !!existing.recovered!==row.recovered)errors++;
+   if(!sameResult(existing,row))errors++;
    else match(existing);
    continue;
   }
@@ -103,7 +119,7 @@ async function readBackup(input){
  let rows;
  try {
   rows=JSON.parse(await file.text());
-  if(!Array.isArray(rows) || rows.length>10000)throw new Error('Invalid journal');
+  if(!Array.isArray(rows) || rows.length>backupRows)throw new Error('Invalid journal');
  } catch {
   if(input.isConnected)importScreen(tr('Expected a JSON array with up to 10,000 journal entries.',
    'Нужен массив JSON, содержащий до 10 000 записей журнала.'));

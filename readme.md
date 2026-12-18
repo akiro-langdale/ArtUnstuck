@@ -47,9 +47,13 @@ After finishing, check the save status. If the entry could not be saved, keep th
 
 Moving the HTML file, switching browsers or clearing browser data can make entries inaccessible. Select **Journal → Download journal · JSON** to keep a readable copy. The backup includes journal entries and recovered notes. Unfinished sessions and preferences stay in the original browser.
 
+Large journals are split into numbered JSON files. Download every part and import each one separately. A single entry larger than 10 MB is marked for reading only. Migrated and recovered notes keep their full text even if they exceed the current 400-character input limit.
+
 To restore a backup, open **Journal → Import journal · JSON** and choose a local file (up to 10 MB and 10,000 entries). Review the counts and select **Add entries**. Import works across both interface languages. It leaves drafts untouched and keeps notes from unavailable exercises.
 
-The app matches entries by ID. If an unfinished draft still has the same ID and exercise as a backed-up result, the preview offers to restore the result as a separate journal entry. Importing the original and the exported copy in either order adds the result only once. If a matching result exists only in this tab, the preview lists it as **Unsaved**. Select **Retry saving** to save those results, then review any remaining additions. For older exports without IDs the app compares the timestamp, exercise, mode, answer and note. Invalid rows or conflicting journal IDs stop the entire import before any writes. If storage fills up during a merge, free space and select **Retry import** or open the same file again. Entries already added will be skipped.
+The app matches entries by ID. If an unfinished draft still has the same ID and exercise as a backed-up result, the preview offers to restore the result as a separate journal entry. Importing the original and the exported copy in either order adds the result only once. If you later finish the draft with a different answer, importing the old backup still recognizes the matching copy.
+
+If a matching result exists only in this tab, the preview lists it as **Unsaved**. Select **Retry saving** to save those results, then review any remaining additions. For older exports without IDs the app compares the timestamp, exercise, mode, answer and note. Invalid rows or conflicting journal IDs stop the entire import before any writes. If storage fills up during a merge, free space and select **Retry import** or open the same file again. Entries already added will be skipped.
 
 ## Development
 

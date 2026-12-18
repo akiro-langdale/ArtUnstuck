@@ -41,6 +41,10 @@ const assert=require('node:assert/strict');
  await checkDraftConflict(browser,p.url());
  for(const locale of ['en-US','ru-RU'])await checkPendingImport(browser,p.url(),locale);
  await checkBackupRecovery(browser,p.url());
+ await checkArchive(browser,p.url());
+ await checkIndependentIds(browser,p.url());
+ await checkForkedResult(browser,p.url());
+ await checkCompletedDraft(browser,p.url());
  await checkDateOrder(browser,p.url());
  assert.equal(entry.note,note);
  assert.equal(entry.title,'Who lives in this blob?');
@@ -677,6 +681,162 @@ async function checkBackupRecovery(browser,url){
  }
  await page.close();
  console.log('OK: export after quota failure, restore alongside draft, cancel and repeat');
+}
+
+async function checkArchive(browser,url){
+ const page=await browser.newPage({offline:true,locale:'en-US'});
+ await page.goto(url);
+ const notes=['я'.repeat(399),'a'.repeat(400),'б'.repeat(398)+'\n🎨'];
+ await page.evaluate(notes=>{
+  const log=notes.map(note=>({id:'echo',mode:0,answer:1,date:'2026-01-01T00:00:00Z',note}));
+  localStorage.setItem('artunstuck:demo:1',JSON.stringify({log}));
+ },notes);
+ await page.reload();
+ await click(page,'Journal');
+ const backup=await exportJournal(page);
+ assert.deepEqual(backup.map(x=>x.note).sort(),notes.sort());
+ await page.close();
+ const target=await browser.newPage({offline:true,locale:'en-US'});
+ await target.goto(url);
+ await click(target,'Journal');
+ assert.match(await uploadJournal(target,backup),/New entries: 3.*Errors: 0/);
+ await click(target,'Add entries');
+ await target.reload();
+ await click(target,'Journal');
+ assert.deepEqual(await exportJournal(target),backup);
+ assert.match(await uploadJournal(target,backup),/New entries: 0. Duplicates: 3/);
+ await click(target,'Back to journal');
+ assert.match(await uploadJournal(target,Array(10001).fill(backup[0].id)),/10,000/);
+ // Exercise the same export boundaries without rendering a 10,001-entry DOM.
+ const limits=await target.evaluate(async()=>{
+  const base=state.log[0];
+  const rows=Array.from({length:10001},(_,i)=>({...base,entryId:'legacy-'+i,note:String(i)}));
+  const counts=await Promise.all(backupParts(rows).map(async blob=>JSON.parse(await blob.text()).length));
+  const short={...base,note:''};
+  const empty=backupParts([short,short])[0].size;
+  const large={...base,note:'я'.repeat(Math.floor((backupLimit-empty)/2))+'x'.repeat((backupLimit-empty)%2)};
+  const exact=backupParts([large,short]);
+  const split=backupParts([large,{...short,note:'x'}]);
+  return {counts,exact:exact.map(x=>x.size),split:split.map(x=>x.size)};
+ });
+ assert.deepEqual(limits.counts,[10000,1]);
+ assert.deepEqual(limits.exact,[10*1024*1024]);
+ assert.equal(limits.split.length,2);
+ assert.ok(limits.split.every(size=>size<=10*1024*1024));
+ await click(target,'Back to journal');
+ await target.evaluate(()=>showBackupParts([...backupParts(state.log.slice(0,2)),...backupParts(state.log.slice(2))]));
+ const joined=[];
+ for(const i of [1,2]){
+  const download=target.waitForEvent('download');
+  await click(target,'Part '+i+' of 2');
+  const file=await download;
+  assert.equal(file.suggestedFilename(),'ArtUnstuck-journal-'+i+'-of-2.json');
+  joined.push(...JSON.parse(require('node:fs').readFileSync(await file.path(),'utf8')));
+ }
+ assert.deepEqual(joined,backup);
+ await target.close();
+ console.log('OK: migrated notes round-trip without truncation');
+}
+
+async function checkIndependentIds(browser,url){
+ const page=await browser.newPage({offline:true,locale:'en-US'});
+ await page.goto(url);
+ const row={entryId:'other',id:'echo',mode:0,answer:1,date:'2026-01-01T00:00:00Z',note:'same'};
+ for(const entryId of ['imported-abc','imported-'+'0'.repeat(64)]){
+  const prefixed={...row,entryId};
+  for(const batches of [[[prefixed],[row]],[[row],[prefixed]],[[prefixed,row]],[[row,prefixed]]]){
+   await page.evaluate(()=>localStorage.clear());
+   await click(page,'Journal');
+   for(const batch of batches){
+    assert.ok((await uploadJournal(page,batch)).startsWith('New entries: '+batch.length+'. Duplicates: 0. Errors: 0.'));
+    await click(page,'Add entries');
+    await click(page,'Back to journal');
+   }
+   assert.equal(await page.locator('.entry').count(),2);
+   assert.match(await uploadJournal(page,[prefixed,row]),/New entries: 0. Duplicates: 2/);
+  }
+ }
+ await page.close();
+ console.log('OK: independent IDs with an imported prefix');
+}
+
+async function checkForkedResult(browser,url){
+ for(const deleted of [false,true]){
+  const context=await browser.newContext({offline:true,locale:'en-US'});
+  context.setDefaultTimeout(5000);
+  const a=await context.newPage(),b=await context.newPage();
+  const journal=()=>a.locator('nav').getByText('Journal').click();
+  await a.goto(url);
+  await click(a,'Start drawing →');
+  await click(a,'Finish now');
+  await a.evaluate(()=>{
+   const write=Storage.prototype.setItem;
+   Storage.prototype.setItem=function(key,value){
+    if(!window.allowWrites)throw new DOMException('Full','QuotaExceededError');
+    write.call(this,key,value);
+   };
+  });
+  await a.fill('#note','result');
+  await click(a,'I made a sketch');
+  await journal();
+  const original=await exportJournal(a);
+  await b.goto(url);
+  await b.fill('#note','remote');
+  await click(b,'Home');
+  await a.evaluate(()=>window.allowWrites=true);
+  await journal();
+  if(deleted)await b.evaluate(id=>localStorage.removeItem('artunstuck:2:draft:'+id),original[0].entryId);
+  await click(a,'Retry saving');
+  const copy=await exportJournal(a);
+  assert.equal(copy.length,1);
+  assert.notEqual(copy[0].entryId,original[0].entryId);
+  await a.reload();
+  if(!deleted)assert.equal(await a.locator('#note').inputValue(),'remote');
+  await journal();
+  for(const rows of [original,copy,[...original,...copy],[...copy,...original]]){
+   assert.match(await uploadJournal(a,rows),/New entries: 0.*Errors: 0/);
+   await click(a,'Back to journal');
+  }
+  assert.deepEqual(await exportJournal(a),copy);
+  await context.close();
+ }
+ console.log('OK: quota retry and export after a cross-tab change');
+}
+
+async function checkCompletedDraft(browser,url){
+ const page=await browser.newPage({offline:true,locale:'en-US'});
+ await page.goto(url);
+ await click(page,'Start drawing →');
+ await click(page,'Finish now');
+ const entry=await page.evaluate(()=>({entryId:activeId,id:state.run.id,mode:0,answer:1,
+  date:'2026-01-01T00:00:00Z',note:'original'}));
+ await click(page,'Journal');
+ await uploadJournal(page,[entry]);
+ await click(page,'Add entries');
+ await page.reload();
+ await page.fill('#note','later');
+ await click(page,'Skip question');
+ await page.locator('nav').getByText('Journal').click();
+ const saved=await exportJournal(page);
+ const copy=saved.find(x=>x.note==='original');
+ const batch=[entry,{...entry,entryId:'fresh',note:'new'}];
+ assert.match(await uploadJournal(page,batch),/New entries: 1. Duplicates: 1. Errors: 0/);
+ await click(page,'Add entries');
+ await click(page,'Back to journal');
+ const after=await exportJournal(page);
+ assert.equal(after.length,3);
+ assert.deepEqual(after.filter(x=>x.note!=='new'),saved);
+ for(const changed of [{...copy,note:'changed'},null]){
+  await page.evaluate(({copy,changed})=>{
+   const key='artunstuck:2:entry:'+copy.entryId;
+   if(changed)localStorage.setItem(key,JSON.stringify(changed));
+   else localStorage.removeItem(key);
+  },{copy,changed});
+  assert.match(await uploadJournal(page,[entry]),/Errors: 1/);
+  await click(page,'Back to journal');
+ }
+ await page.close();
+ console.log('OK: verified copy alongside a later completion, conflicts retained');
 }
 
 async function checkDateOrder(browser,url){

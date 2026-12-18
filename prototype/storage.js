@@ -81,7 +81,7 @@ function persist(record,expected){
   }
   localStorage.setItem(key,raw);
  } catch {
-  pending.set(id,{record,expected});
+  pending.set(id,{record,expected,copyId:pending.get(id)?.copyId});
   useMemory();
   return 'pending';
  }
@@ -194,13 +194,15 @@ function refresh(){
    catch { damaged() }
   }
  } catch { readable=false; useMemory() }
- for(const [id,{record,expected}] of pending){
+ for(const [id,{record,expected,copyId}] of pending){
   const existing=loaded.get(id);
   if(readable && !same(versions.get(existing),expected)){
    changed();
    pending.delete(id);
    // The Map iterator will visit the new copy without masking the other tab's version.
-   const copy={...record,entryId:crypto.randomUUID()};
+   const target=copyId && (pending.get(copyId)?.record || loaded.get(copyId));
+   if(target && sameResult(target,record))continue;
+   const copy={...record,entryId:copyId && !target ? copyId : crypto.randomUUID()};
    pending.set(copy.entryId,{record:copy,expected:null});
    continue;
   }

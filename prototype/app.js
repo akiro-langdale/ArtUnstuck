@@ -230,7 +230,7 @@ function question(){
  <div class="row">${answers.map((a,i)=>btn(a,'record('+i+')',i===0?'cta':'out')).join('')}</div>
  <hr>${btn(tr('← Back to exercise','← К упражнению'),'backToExercise()')}${btn(tr('Discard session','Удалить черновик'),'discard()')}</div>`)
 }
-function record(a){
+async function record(a){
  if(!state.run)return;
  const {id,note}=state.run;
  const entry={entryId:activeId,id,note,mode:state.mode,answer:a,date:new Date().toISOString()};
@@ -238,6 +238,15 @@ function record(a){
  if(result==='conflict')return home();
  selectDraft(null);
  releaseDraft();
+ if(result==='pending'){
+  // Derive the same fallback key as an import of this result alongside its draft.
+  const queued=pending.get(entry.entryId);
+  const screen=view.firstElementChild;
+  screen.inert=true;
+  try { queued.copyId=await restoredId(entry) }
+  catch { useMemory() }
+  if(!screen.isConnected)return;
+ }
  completion(entry);
 }
 function saveStatus(entry,index=-1){
@@ -276,11 +285,62 @@ function removeEntry(i){
  const next=Math.min(i,state.log.length-2);
  journal(next<0?'h1':'#entry-'+next);
 }
+// Keep each download independently importable, even after merging several journals.
+function backupParts(entries){
+ const parts=[];
+ const encoder=new TextEncoder();
+ let lines=[],size=2; // JSON array brackets
+ function flush(){
+  parts.push(new Blob(['[',lines.join(',\n'),']'],{type:'application/json'}));
+  lines=[];
+  size=2;
+ }
+ for(const x of entries){
+  let line=JSON.stringify({...x,title:get(x.id)?.title || x.id,outcome:answers[x.answer],variant:modes[x.mode]});
+  let bytes=encoder.encode(line).length;
+  if(bytes+2>backupLimit){
+   // Display labels are optional and can be reconstructed on import.
+   line=JSON.stringify(x);
+   bytes=encoder.encode(line).length;
+  }
+  if(lines.length && (lines.length===backupRows || size+2+bytes>backupLimit))flush();
+  size+=bytes+(lines.length?2:0);
+  lines.push(line);
+ }
+ if(lines.length || !parts.length)flush();
+ return parts;
+}
+function downloadPart(blob,suffix=''){
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(blob);
+ a.download='ArtUnstuck-journal'+suffix+'.json';
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
 function downloadLog(){
  journal('[onclick="downloadLog()"]');
- const a=document.createElement('a');
- a.href=URL.createObjectURL(new Blob([JSON.stringify(state.log.map(x=>({...x,title:get(x.id)?.title || x.id,outcome:answers[x.answer],variant:modes[x.mode]})),null,2)],{type:'application/json'}));
- a.download='ArtUnstuck-journal.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+ showBackupParts(backupParts(state.log));
+}
+function showBackupParts(parts){
+ if(parts.length===1 && parts[0].size<=backupLimit)return downloadPart(parts[0]);
+ show(`<section class="sheet"><h1>${tr('Download journal','Скачать журнал')}</h1>
+ <p>${tr('Download every part. Import each file separately to restore the journal.',
+ 'Скачайте все части. Для восстановления журнала импортируйте каждый файл отдельно.')}</p>
+ <div class="row" id="parts"></div>
+ ${btn(tr('Back to journal','Вернуться в журнал'),'journal()','out')}</section>`,2);
+ const list=document.querySelector('#parts');
+ parts.forEach((blob,i)=>{
+  const button=document.createElement('button');
+  button.textContent=tr(`Part ${i+1} of ${parts.length}`,`Часть ${i+1} из ${parts.length}`);
+  button.onclick=()=>downloadPart(blob,`-${i+1}-of-${parts.length}`);
+  list.append(button);
+  if(blob.size>backupLimit){
+   const warning=document.createElement('p');
+   warning.textContent=tr('This entry exceeds 10 MB. Save it for reading only.',
+    'Эта запись превышает 10 МБ. Её можно скачать только для чтения.');
+   list.append(warning);
+  }
+ });
 }
 function titleOf(item){
  return esc(get(item.id)?.title || tr('Unavailable exercise','Недоступное упражнение'));
