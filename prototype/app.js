@@ -32,6 +32,11 @@ function pick(need){
  const pool=cards.filter(c=>c.min===2 && (need===undefined?c.need<3:c.need===need));
  return pool.find(c=>!recent.includes(c.id))||pool[0];
 }
+// Home and the idea picker already show step one. Previewing never writes a draft.
+const firstStepLabel=tr('Step 1 of 3 · 2 min','Шаг 1 из 3 · 2 мин');
+function nextStep(card){
+ return btn(tr('Next step →','Следующий шаг →'),"start('"+card.id+"',1)",'cta');
+}
 function home(){
  releaseDraft();
  const drafts=refresh();
@@ -41,10 +46,13 @@ function home(){
  otherDrafts=drafts.filter(d=>d.entryId!==activeId);
  const unsaved=drafts.some(d=>pending.has(d.entryId));
  const r=state.run, c=r?get(r.id):pick();
- show(`<section class="hero"><div><div class="meta">${r?tr('Resume · ','Продолжить · ')+esc(c.title):tr('Warm-up · 2 minutes','Разминка · 2 минуты')}</div>
- <h1>${r?tr('Ready to pick up where you left off?','Продолжим рисунок?'):tr('Start small','Начните с малого')}</h1>
- <p>${esc(c.steps[r?.step||0])}</p>
- <div class="row">${btn(r?tr('Resume →','Продолжить →'):tr('Start drawing →','Начать рисовать →'),r?'resume()':"start('"+c.id+"')",'cta')}${btn(tr('Choose an exercise','Выбрать упражнение'),'library()')}</div></div>
+ const actions=r
+  ? btn(tr('Resume →','Продолжить →'),'resume()','cta')+btn(tr('Choose an exercise','Выбрать упражнение'),'library()')
+  : nextStep(c);
+ show(`<section class="hero"><div><div class="meta">${r?tr('Resume · ','Продолжить · ')+esc(c.title):firstStepLabel}</div>
+ <h1>${r?tr('Ready to pick up where you left off?','Продолжим рисунок?'):esc(c.steps[0])}</h1>
+ <p>${r?esc(c.steps[r.step]):tr('Use paper or your favorite drawing app.','Рисуйте на бумаге или в любимом приложении.')}</p>
+ <div class="row">${actions}</div></div>
  ${document.querySelector('#drawing').innerHTML}</section>
  ${unsaved?'<p role="status">'+tr('Unsaved drafts are only in this tab. Retry before closing it.','Несохранённые черновики есть только в этой вкладке. Повторите сохранение перед закрытием.')+'</p>'+btn(tr('Retry saving drafts','Повторить сохранение черновиков'),'retryDrafts()','out'):''}
  ${otherDrafts.map((d,i)=>btn(tr("Resume · ","Продолжить · ")+titleOf(d),"openOther("+i+")","out")).join("")}
@@ -65,12 +73,13 @@ function chooseNeed(index){
 function showIdea(index){
  const idea=ideas[index];
  const next=(index+1)%ideas.length;
- const label=state.run?.id===idea.id?tr('Resume sketch','Продолжить набросок'):tr('Start sketching','Начать набросок');
+ const resumeIdea=state.run?.id===idea.id;
+ const action=resumeIdea?btn(tr('Resume sketch','Продолжить набросок'),'resume()','cta'):nextStep(idea);
  show(`<section class="sheet">
- <div class="meta">${tr('Out of ideas · 2 minutes','Нет идей · 2 минуты')}</div>
- <h1>${idea.title}</h1>
- <p class="step">${idea.steps[0]}</p>
- <div class="row">${btn(label,"start('"+idea.id+"')",'cta')}${btn(tr('Another idea','Другая идея'),'showIdea('+next+')','out')}</div>
+ <div class="meta">${resumeIdea?tr('Resume sketch','Продолжить набросок'):firstStepLabel}</div>
+ <h1 aria-describedby="idea-step">${idea.title}</h1>
+ <p class="step" id="idea-step">${idea.steps[resumeIdea?state.run.step:0]}</p>
+ <div class="row">${action}${btn(tr('Another idea','Другая идея'),'showIdea('+next+')','out')}</div>
  </section>`,0);
 }
 function lowEnergy(){
@@ -140,7 +149,7 @@ function resume(){
   else session();
  });
 }
-function start(id){
+function start(id,step=0){
  if(state.run?.id===id)return resume();
  const previous=state.run;
  const previousVersion=activeVersion;
@@ -155,9 +164,9 @@ function start(id){
     return home();
    }
   }
-  selectDraft({entryId,id,mode:state.mode,step:0,left:get(id).min*60,end:0,note:'',phase:'draft'});
+  selectDraft({entryId,id,mode:state.mode,step,left:get(id).min*60,end:0,note:'',phase:'draft'});
   if(previous)activeVersion=previousVersion;
-  if(save())session();
+  if(save())session(step ? '.step' : 'h1');
  });
 }
 function discard(){

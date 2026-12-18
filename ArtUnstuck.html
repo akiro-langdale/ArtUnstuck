@@ -122,10 +122,10 @@ const modes = ['Guided', 'Freeform', 'Challenge'];
 // Each row contains an ID, a need index, minutes, a title, three steps, a hint and a challenge.
 const cards = [
 ['cloud',0,2,'Who lives in this blob?',
- 'Draw a wobbly blob about the size of your thumb.',
+ 'Draw a small blob.',
  'Turn the page. Find a spot for an eye and add a dot.',
  'Give your creature one detail that tells us where it’s rushing off to.',
- 'Draw a loop, fill it in and add two little feet.',
+ 'A dot near the edge can make the creature look sideways.',
  'Draw the silhouette again. Can you make it look like it’s in a hurry without drawing a face?'],
 ['line',0,5,'Blind contour',
  'Put your pencil on the page and look at your other hand.',
@@ -140,7 +140,7 @@ const cards = [
  'Try a mug by a window. Start with a rectangle for the window.',
  'Give each scene a different mood by playing up the mistake.'],
 ['key',1,2,'A key to the weather',
- 'Draw a circle with a long stem. That’s your key.',
+ 'Draw a circle with a long stem.',
  'Replace the teeth with the kind of weather the key unlocks.',
  'Add a clue about who carries it.',
  'Three drops for teeth could unlock a rainy day.',
@@ -158,7 +158,7 @@ const cards = [
  'Start with two rectangles and a ladder between them.',
  'Sketch a second view from the smaller passenger’s perspective.'],
 ['echo',2,2,'Echo a line',
- 'Draw one slow wave from the edge of the page.',
+ 'Draw one wavy line.',
  'Draw another alongside it. Leave as much space as you like.',
  'Stop whenever you want. If you feel like it, put a dot in the quietest spot.',
  'Two waves are plenty.',
@@ -234,42 +234,42 @@ const cards = [
 // Keep IDs stable for saved sketches and journal entries.
 const ideas = [
  ['lantern-wind','A lantern full of wind',
-  'Draw a lantern with one loose corner.',
+  'Draw a box for a lantern.',
   'Add a line to show where the wind gets out.',
   'Draw something caught in the gust.',
-  'Start with a tilted box and a loop for the handle.'],
+  'A curl of wind can lift one corner of the lantern.'],
  ['cup-tide','A cup with its own tide',
-  'Draw a wide oval for the rim of a cup.',
+  'Draw a wide oval.',
   'Curl a wave over the edge.',
   'Leave a tiny boat stranded on the saucer.',
   'Let the handle peek out from behind the wave.'],
  ['boot-garden','A boot that grows a garden',
-  'Draw an L shape with a round toe.',
+  'Draw an L with a rounded toe.',
   'Sprout two leaves from a lace hole.',
   'Show where the roots have split the sole.',
   'Use a zigzag for the laces.'],
  ['cloud-pocket','A pocket that makes clouds',
-  'Draw a shirt pocket with a curved bottom.',
+  'Draw a U-shaped pocket.',
   'Let a small cloud puff out of the opening.',
   'Add a patch of rain below the pocket.',
   'A few short dashes can stand in for stitches.'],
  ['moon-snail','A snail carrying the moon',
-  'Draw a crescent resting on its side.',
+  'Draw a sideways crescent.',
   'Give it a snail’s body and two long feelers.',
   'Leave a trail of stars behind it.',
   'Use two overlapping arcs for the crescent.'],
  ['whale-kite','A kite that swims',
-  'Draw a diamond high on the page.',
+  'Draw a diamond.',
   'Give it fins and a whale’s tail.',
   'Draw a curved string leading down to a tiny hand.',
   'Try a triangle on each side for the fins.'],
  ['house-legs','A house on tiptoe',
-  'Draw a little square with a steep roof.',
+  'Draw a square with a roof.',
   'Add two long legs balancing on their toes.',
   'Draw the sleeping animal the house is stepping over.',
   'Bend one knee higher than the other.'],
  ['clock-nest','A clock where birds nest',
-  'Draw a circle with a small dot in the middle.',
+  'Draw a circle with a dot inside.',
   'Draw two clock hands holding up a nest.',
   'Add a beak poking out between the twigs.',
   'Point the hands toward ten and two.']
@@ -289,10 +289,10 @@ document.querySelector('#status').textContent=tr('Personal sketchbook · Stored 
 document.querySelector('#version').textContent=tr('ArtUnstuck / Prototype 01','ArtUnstuck / Прототип 01');
 const translations = {
  cloud:['Кто живёт в этой кляксе?',
- 'Нарисуйте неровную кляксу размером с большой палец.',
+ 'Нарисуйте маленькую кляксу.',
  'Поверните лист. Найдите место для глаза и поставьте точку.',
  'Добавьте деталь, по которой видно, куда спешит ваше существо.',
- 'Нарисуйте петлю, закрасьте её и добавьте две лапки.',
+ 'Точка у края кляксы — и существо смотрит вбок.',
  'Повторите силуэт. Как передать спешку, если не рисовать лицо?'],
  line:['Слепой контур',
  'Поставьте карандаш на бумагу и посмотрите на свободную руку.',
@@ -307,7 +307,7 @@ const translations = {
  'Попробуйте нарисовать кружку у окна. Начните с прямоугольника окна.',
  'Усильте каждую случайную неточность, чтобы придать сценам разное настроение.'],
  key:['Ключ от погоды',
- 'Нарисуйте круг с длинной ножкой. Это ваш ключ.',
+ 'Нарисуйте круг с длинной ножкой.',
  'Вместо зубцов нарисуйте погоду, которую он открывает.',
  'Добавьте деталь, по которой можно узнать владельца.',
  'Три капли вместо зубцов могут открыть дождливый день.',
@@ -325,7 +325,7 @@ const translations = {
  'Начните с двух прямоугольников и лестницы между ними.',
  'Нарисуйте остановку глазами маленького пассажира.'],
  echo:['Эхо линии',
- 'Медленно проведите волнистую линию от края листа.',
+ 'Проведите волнистую линию.',
  'Рядом проведите ещё одну. Оставьте между ними столько места, сколько хочется.',
  'Можно остановиться в любой момент. Если хочется, поставьте точку в самом тихом месте.',
  'Двух волн вполне достаточно.',
@@ -396,13 +396,13 @@ const translations = {
  'Отойдите, сравните версии и выберите одно изменение.',
  'Используйте белую бумагу, лёгкую штриховку и плотную заливку.',
  'Сохраните площадь каждого тона и измените путь взгляда.'],
- 'lantern-wind':['Фонарь, полный ветра','Нарисуйте фонарь с отошедшим уголком.','Линией покажите, откуда вырывается ветер.','Нарисуйте то, что подхватил порыв.','Начните с наклонной коробки и петли вместо ручки.'],
- 'cup-tide':['Прилив в чашке','Нарисуйте широкий овал верхнего края чашки.','Пусть волна закрутится над краем.','Оставьте на блюдце крошечную лодку на мели.','Пусть ручка выглядывает из-за волны.'],
- 'boot-garden':['Сад в ботинке','Нарисуйте букву Г вверх ногами и закруглите носок.','Пусть из дырочки для шнурка вырастут два листка.','Покажите, где корни прорвали подошву.','Наметьте шнурки зигзагом.'],
- 'cloud-pocket':['Карман с облаками','Нарисуйте карман рубашки с закруглённым низом.','Выпустите из него маленькое облако.','Добавьте дождь под карманом.','Несколько штрихов обозначат стежки.'],
- 'moon-snail':['Улитка с луной','Нарисуйте полумесяц, лежащий на боку.','Добавьте тело улитки и два длинных рожка.','Оставьте за улиткой звёздный след.','Составьте полумесяц из двух дуг.'],
- 'whale-kite':['Воздушный змей, который плавает','Нарисуйте ромб в верхней части листа.','Добавьте плавники и китовый хвост.','Протяните изогнутую нить вниз к крошечной руке.','Нарисуйте по треугольнику с каждой стороны вместо плавников.'],
- 'house-legs':['Дом на цыпочках','Нарисуйте квадратик с крутой крышей.','Добавьте две длинные ноги на цыпочках.','Кого дом перешагивает, стараясь не разбудить?','Согните одну ногу сильнее другой.'],
+ 'lantern-wind':['Фонарь, полный ветра','Наметьте фонарь прямоугольником.','Линией покажите, откуда вырывается ветер.','Нарисуйте то, что подхватил порыв.','Завиток ветра может приподнять уголок фонаря.'],
+ 'cup-tide':['Прилив в чашке','Нарисуйте широкий овал.','Пусть волна закрутится над краем.','Оставьте на блюдце крошечную лодку на мели.','Пусть ручка выглядывает из-за волны.'],
+ 'boot-garden':['Сад в ботинке','Наметьте ботинок буквой L.','Пусть из дырочки для шнурка вырастут два листка.','Покажите, где корни прорвали подошву.','Наметьте шнурки зигзагом.'],
+ 'cloud-pocket':['Карман с облаками','Нарисуйте карман с круглым дном.','Выпустите из него маленькое облако.','Добавьте дождь под карманом.','Несколько штрихов обозначат стежки.'],
+ 'moon-snail':['Улитка с луной','Нарисуйте полумесяц.','Добавьте тело улитки и два длинных рожка.','Оставьте за улиткой звёздный след.','Составьте полумесяц из двух дуг.'],
+ 'whale-kite':['Воздушный змей, который плавает','Нарисуйте ромб.','Добавьте плавники и китовый хвост.','Протяните изогнутую нить вниз к крошечной руке.','Нарисуйте по треугольнику с каждой стороны вместо плавников.'],
+ 'house-legs':['Дом на цыпочках','Нарисуйте квадрат с крышей.','Добавьте две длинные ноги на цыпочках.','Кого дом перешагивает, стараясь не разбудить?','Согните одну ногу сильнее другой.'],
  'clock-nest':['Гнездо в часах','Нарисуйте круг с точкой в центре.','На двух часовых стрелках устройте гнездо.','Пусть между веточек покажется клюв.','Направьте стрелки на десять и на два.']
 };
 if(lang==='ru'){
@@ -991,6 +991,11 @@ function pick(need){
  const pool=cards.filter(c=>c.min===2 && (need===undefined?c.need<3:c.need===need));
  return pool.find(c=>!recent.includes(c.id))||pool[0];
 }
+// Home and the idea picker already show step one. Previewing never writes a draft.
+const firstStepLabel=tr('Step 1 of 3 · 2 min','Шаг 1 из 3 · 2 мин');
+function nextStep(card){
+ return btn(tr('Next step →','Следующий шаг →'),"start('"+card.id+"',1)",'cta');
+}
 function home(){
  releaseDraft();
  const drafts=refresh();
@@ -1000,10 +1005,13 @@ function home(){
  otherDrafts=drafts.filter(d=>d.entryId!==activeId);
  const unsaved=drafts.some(d=>pending.has(d.entryId));
  const r=state.run, c=r?get(r.id):pick();
- show(`<section class="hero"><div><div class="meta">${r?tr('Resume · ','Продолжить · ')+esc(c.title):tr('Warm-up · 2 minutes','Разминка · 2 минуты')}</div>
- <h1>${r?tr('Ready to pick up where you left off?','Продолжим рисунок?'):tr('Start small','Начните с малого')}</h1>
- <p>${esc(c.steps[r?.step||0])}</p>
- <div class="row">${btn(r?tr('Resume →','Продолжить →'):tr('Start drawing →','Начать рисовать →'),r?'resume()':"start('"+c.id+"')",'cta')}${btn(tr('Choose an exercise','Выбрать упражнение'),'library()')}</div></div>
+ const actions=r
+  ? btn(tr('Resume →','Продолжить →'),'resume()','cta')+btn(tr('Choose an exercise','Выбрать упражнение'),'library()')
+  : nextStep(c);
+ show(`<section class="hero"><div><div class="meta">${r?tr('Resume · ','Продолжить · ')+esc(c.title):firstStepLabel}</div>
+ <h1>${r?tr('Ready to pick up where you left off?','Продолжим рисунок?'):esc(c.steps[0])}</h1>
+ <p>${r?esc(c.steps[r.step]):tr('Use paper or your favorite drawing app.','Рисуйте на бумаге или в любимом приложении.')}</p>
+ <div class="row">${actions}</div></div>
  ${document.querySelector('#drawing').innerHTML}</section>
  ${unsaved?'<p role="status">'+tr('Unsaved drafts are only in this tab. Retry before closing it.','Несохранённые черновики есть только в этой вкладке. Повторите сохранение перед закрытием.')+'</p>'+btn(tr('Retry saving drafts','Повторить сохранение черновиков'),'retryDrafts()','out'):''}
  ${otherDrafts.map((d,i)=>btn(tr("Resume · ","Продолжить · ")+titleOf(d),"openOther("+i+")","out")).join("")}
@@ -1024,12 +1032,13 @@ function chooseNeed(index){
 function showIdea(index){
  const idea=ideas[index];
  const next=(index+1)%ideas.length;
- const label=state.run?.id===idea.id?tr('Resume sketch','Продолжить набросок'):tr('Start sketching','Начать набросок');
+ const resumeIdea=state.run?.id===idea.id;
+ const action=resumeIdea?btn(tr('Resume sketch','Продолжить набросок'),'resume()','cta'):nextStep(idea);
  show(`<section class="sheet">
- <div class="meta">${tr('Out of ideas · 2 minutes','Нет идей · 2 минуты')}</div>
- <h1>${idea.title}</h1>
- <p class="step">${idea.steps[0]}</p>
- <div class="row">${btn(label,"start('"+idea.id+"')",'cta')}${btn(tr('Another idea','Другая идея'),'showIdea('+next+')','out')}</div>
+ <div class="meta">${resumeIdea?tr('Resume sketch','Продолжить набросок'):firstStepLabel}</div>
+ <h1 aria-describedby="idea-step">${idea.title}</h1>
+ <p class="step" id="idea-step">${idea.steps[resumeIdea?state.run.step:0]}</p>
+ <div class="row">${action}${btn(tr('Another idea','Другая идея'),'showIdea('+next+')','out')}</div>
  </section>`,0);
 }
 function lowEnergy(){
@@ -1099,7 +1108,7 @@ function resume(){
   else session();
  });
 }
-function start(id){
+function start(id,step=0){
  if(state.run?.id===id)return resume();
  const previous=state.run;
  const previousVersion=activeVersion;
@@ -1114,9 +1123,9 @@ function start(id){
     return home();
    }
   }
-  selectDraft({entryId,id,mode:state.mode,step:0,left:get(id).min*60,end:0,note:'',phase:'draft'});
+  selectDraft({entryId,id,mode:state.mode,step,left:get(id).min*60,end:0,note:'',phase:'draft'});
   if(previous)activeVersion=previousVersion;
-  if(save())session();
+  if(save())session(step ? '.step' : 'h1');
  });
 }
 function discard(){

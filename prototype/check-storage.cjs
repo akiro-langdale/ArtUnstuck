@@ -31,7 +31,7 @@ async function check(engine){
     return {locks,writable:true};
    } catch { return {locks,writable:false} }
   });
-  await click('Start drawing →');
+  await click('Next step →');
   await click('Finish now');
   await page.locator('textarea').fill('storage probe');
   await click('Skip question');

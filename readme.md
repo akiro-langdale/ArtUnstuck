@@ -6,19 +6,19 @@
 
 1. Open [ArtUnstuck.html](ArtUnstuck.html) on GitHub and select **Download raw file**.
 2. Open the downloaded file in a desktop browser. It contains the entire app, including the exercise library.
-3. Select **Start drawing** and follow the three steps at your own pace. The timer is optional.
+3. Draw what you see in the heading on paper or in your drawing app. That’s step one. Select **Next step** to see step two. **Back** shows the first prompt again. The timer is optional.
 
 The app uses Russian when the browser reports Russian as its primary language and English otherwise. **Theme** follows your system by default. Choose **Light** or **Dark** to keep a specific appearance in this browser.
 
-For example, the first exercise asks you to draw a thumb-sized blob, turn the page and add an eye. One more detail can tell us where the creature is rushing off to.
+For example, the first exercise asks you to draw a small blob, turn the page and add an eye. One more detail can tell us where the creature is rushing off to.
 
 ## Choose a practice
 
 On **Home**, choose **Low on energy** to take a break or try one line. You can stop after that line or continue with **Echo a line**.
 
-Choose **Out of ideas** for a sketch prompt. **Another idea** cycles through eight offline prompts. **Start sketching** saves your choice as the current exercise.
+Choose **Out of ideas** for a sketch prompt. **Another idea** cycles through eight offline prompts. **Next step** saves your choice and opens step two. Browsing ideas leaves existing drafts untouched.
 
-Explore **18 exercises** in the **Exercises** tab. Filter by what’s getting in the way or how much time you have.
+Explore **18 exercises** in the **Exercises** tab. New exercises opened here start at step one, with modes and the timer available immediately. Filter by what’s getting in the way or how much time you have.
 
 | What’s getting in the way? | 2 minutes | 5 minutes | 15 minutes |
 | --- | --- | --- | --- |
@@ -75,7 +75,7 @@ Edit the [exercise catalog](prototype/catalog.js), [Russian translations](protot
 | --- | --- |
 | `npm run check:build` | Compares the standalone file byte for byte with the expected build without overwriting it. |
 | `npm run test:db` | Exercises the experimental [SQLite schema](prototype/schema.sql) in memory. |
-| `npm run test:browser` | Runs the full Chromium suite, including offline use, imports, multiple tabs, storage quota errors and simulated rollback of Android local storage. Set `CHANNEL=msedge` to use installed Edge or `PREVIEW=1` for screenshots. |
+| `npm run test:browser` | Runs the full Chromium suite, including the first prompt and the transition to step two in both languages, offline use, imports, multiple tabs, storage quota errors and simulated rollback of Android local storage. Set `CHANNEL=msedge` to use installed Edge or `PREVIEW=1` for screenshots. |
 | `npm run test:a11y` | Checks English and Russian keyboard navigation, focus, accessible names, theme changes, a 400-character note and 320 px layouts in Chromium and Firefox. Runs axe-core on key screens. |
 | `npm run test:storage` | Opens a temporary HTML copy in Chromium, Firefox and WebKit. Checks Web Locks, reload, malformed journal data, renaming and restoring the original filename. |
 

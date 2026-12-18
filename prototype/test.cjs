@@ -20,7 +20,7 @@ const assert=require('node:assert/strict');
   if(process.env.PREVIEW && [375,1280].includes(width))await p.screenshot({path:'preview'+width+'.png',fullPage:true});
  }
  await p.setViewportSize({width:375,height:720});
- await hit('Start drawing →');await hit('Challenge');await hit('Start timer');await hit('Next →');
+ await hit('Next step →');await hit('← Back');await hit('Challenge');await hit('Start timer');await hit('Next →');
  await p.reload();await hit('Resume →');
  await p.locator('time').waitFor();
  assert.match(await p.locator('main').innerText(),/2 of 3/i);
@@ -37,6 +37,7 @@ const assert=require('node:assert/strict');
  const [download]=await Promise.all([p.waitForEvent('download'),hit('Download journal · JSON')]);
  const backup=require('node:fs').readFileSync(await download.path());
  const [entry]=JSON.parse(backup);
+ for(const locale of ['en-US','ru-RU'])await checkFirstStroke(browser,p.url(),locale);
  await checkAndroidRecovery(browser,p.url());
  await checkImport(browser,p.url(),backup);
  await checkDraftConflict(browser,p.url());
@@ -66,7 +67,7 @@ const assert=require('node:assert/strict');
  const snapshot=()=>p.evaluate(()=>Object.entries(localStorage).sort());
  const lowEnergy=()=>p.getByRole('button',{name:/Low on energy/}).click();
  await p.locator('nav').getByRole('button',{name:'Home',exact:true}).click();
- await hit('Start drawing →');
+ await hit('Next step →');
  await hit('Save for later');
  const beforeLowEnergy=await snapshot();
  await lowEnergy();
@@ -104,11 +105,13 @@ const assert=require('node:assert/strict');
  const chosen=await heading();
  const prompt=await p.locator('.step').innerText();
  p.once('dialog',d=>d.dismiss());
- await hit('Start sketching');
+ await hit('Next step →');
  assert.deepEqual(await snapshot(),beforeIdeas);
  p.once('dialog',d=>d.accept());
- await hit('Start sketching');
+ await hit('Next step →');
  await p.locator('time').waitFor();
+ assert.equal(await p.locator('#progress').textContent(),'Step 2 of 3');
+ await hit('← Back');
  assert.equal(await p.locator('.step').innerText(),prompt);
  await hit('Next →');
  await p.reload();
@@ -134,6 +137,79 @@ const assert=require('node:assert/strict');
 })().catch(err=>{console.error(err);process.exitCode=1});
 
 const click=(page,name)=>page.getByRole('button',{name,exact:true}).click();
+async function checkFirstStroke(browser,url,locale){
+ const ru=locale==='ru-RU';
+ const page=await browser.newPage({offline:true,locale,viewport:{width:320,height:568}});
+ page.setDefaultTimeout(5000);
+ const next=ru?'Следующий шаг →':'Next step →';
+ const back=ru?'← Назад':'← Back';
+ const home=()=>click(page,ru?'Главная':'Home');
+ const idea=()=>page.getByRole('button',{name:ru?/Нет идей/:/Out of ideas/}).click();
+ const snapshot=()=>page.evaluate(()=>Object.entries(localStorage).sort());
+ const checkPreview=async()=>{
+  assert.equal(await page.locator('main .cta').innerText(),next);
+  assert.match(await page.locator('main .meta').first().textContent(),ru?/Шаг 1 из 3/:/Step 1 of 3/);
+  assert.equal(await page.locator('time').count(),0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+   document.querySelector('main .cta').getBoundingClientRect().bottom<=innerHeight));
+ };
+ const checkNext=async prompt=>{
+  await click(page,next);
+  await page.locator('#progress').waitFor();
+  assert.equal(await page.locator('#progress').textContent(),ru?'Шаг 2 из 3':'Step 2 of 3');
+  assert.notEqual(await page.locator('.step').textContent(),prompt);
+  assert.ok(await page.locator('.step').evaluate(el=>document.activeElement===el));
+  assert.equal(await page.locator('time').textContent(),'02:00');
+  assert.equal(await page.evaluate(()=>state.run.end),0);
+  await click(page,back);
+  assert.equal(await page.locator('.step').textContent(),prompt);
+  await click(page,ru?'Далее →':'Next →');
+ };
+ await page.goto(url);
+ await page.locator('h1').waitFor();
+ const first=await page.locator('h1').textContent();
+ assert.equal(first,ru?'Нарисуйте маленькую кляксу.':'Draw a small blob.');
+ assert.equal(await page.locator('.hero button').count(),1);
+ await checkPreview();
+ assert.deepEqual(await snapshot(),[]);
+ await checkNext(first);
+ await page.reload();
+ await click(page,ru?'Продолжить →':'Resume →');
+ assert.equal(await page.locator('#progress').textContent(),ru?'Шаг 2 из 3':'Step 2 of 3');
+ await click(page,ru?'Завершить сейчас':'Finish now');
+ await click(page,ru?'Набросок готов':'I made a sketch');
+ await page.locator('nav').getByText(ru?'Главная':'Home').click();
+ const before=await snapshot();
+ const second=await page.locator('h1').textContent();
+ assert.equal(second,ru?'Нарисуйте круг с длинной ножкой.':'Draw a circle with a long stem.');
+ await checkPreview();
+ await idea();
+ const titles=new Set();
+ for(let i=0;i<8;i++){
+  await checkPreview();
+  titles.add(await page.locator('h1').textContent());
+  await click(page,ru?'Другая идея':'Another idea');
+ }
+ assert.equal(titles.size,8);
+ assert.deepEqual(await snapshot(),before);
+ const prompt=await page.locator('.step').textContent();
+ await checkNext(prompt);
+ await click(page,back);
+ await home();
+ const draft=await snapshot();
+ await idea();
+ await click(page,ru?'Продолжить набросок':'Resume sketch');
+ assert.equal(await page.locator('.step').textContent(),prompt);
+ assert.deepEqual(await snapshot(),draft);
+ await home();
+ await click(page,ru?'Упражнения':'Exercises');
+ page.once('dialog',d=>d.accept());
+ await page.locator('.tile').first().click();
+ assert.equal(await page.locator('.step').textContent(),first);
+ await page.close();
+ console.log('OK: first stroke, step two, idea previews, resume and library',locale);
+}
+
 async function checkAndroidRecovery(browser,url){
  const options={offline:true,locale:'en-US',userAgent:'Mozilla/5.0 (Linux; Android 17) Chrome/145.0 Mobile'};
  const context=await browser.newContext(options);
@@ -146,7 +222,7 @@ async function checkAndroidRecovery(browser,url){
  const journal=()=>page.locator('nav').getByText('Journal').click();
  const saved=()=>page.getByText('Saved to your journal in this browser.',{exact:true}).waitFor();
  await open();
- await click(page,'Start drawing →');
+ await click(page,'Next step →');
  await click(page,'Finish now');
  const draft=await page.evaluate(()=>Object.entries(localStorage).find(([key])=>key.includes(':draft:')));
  await page.fill('#note','keep after restart');
@@ -221,7 +297,7 @@ async function checkAndroidRecovery(browser,url){
  denied.setDefaultTimeout(5000);
  await denied.addInitScript(()=>Object.defineProperty(window,'indexedDB',{get(){throw new DOMException('Denied','SecurityError')}}));
  await denied.goto(url);
- await click(denied,'Start drawing →');
+ await click(denied,'Next step →');
  await click(denied,'Finish now');
  await denied.fill('#note','available locally');
  await click(denied,'Skip question');
@@ -233,7 +309,7 @@ async function checkAndroidRecovery(browser,url){
  const aborted=await browser.newPage({...options,locale:'ru-RU'});
  aborted.setDefaultTimeout(5000);
  await aborted.goto(url);
- await click(aborted,'Начать рисовать →');
+ await click(aborted,'Следующий шаг →');
  await click(aborted,'Завершить сейчас');
  await aborted.evaluate(()=>{
   const put=IDBObjectStore.prototype.put;
@@ -259,7 +335,7 @@ async function checkStorage(browser,url){
  await Promise.all([a.goto(url),b.goto(url)]);
  await Promise.all([a,b].map(page=>page.locator('h1').waitFor()));
  await Promise.all([a,b].map(async (page,index)=>{
-  await click(page,'Start drawing →');
+  await click(page,'Next step →');
   await click(page,'Finish now');
   await page.locator('textarea').fill('note '+index);
  }));
@@ -326,7 +402,7 @@ async function checkStorage(browser,url){
  });
  await privatePage.goto(url);
  assert.match(await privatePage.locator('#warning').innerText(),/only in this tab/);
- await click(privatePage,'Start drawing →');
+ await click(privatePage,'Next step →');
  await click(privatePage,'Finish now');
  await click(privatePage,'Skip question');
  await privatePage.locator('nav').getByText('Journal').click();
@@ -405,7 +481,7 @@ async function checkIntegrity(browser,url){
  assert.equal(await a.locator('.reminder p').innerText(),'keep this');
  assert.equal(await a.getByText('Resume →').count(),0);
  await click(a,'Home');
- await click(a,'Start drawing →');
+ await click(a,'Next step →');
  await click(a,'Finish now');
  await a.locator('textarea').fill('pending result');
  await b.reload();
@@ -432,7 +508,7 @@ async function checkIntegrity(browser,url){
  for(const action of ['edit','finish','delete']){
   await a.evaluate(()=>localStorage.clear());
   await a.reload();
-  await click(a,'Start drawing →');
+  await click(a,'Next step →');
   await click(a,'Finish now');
   const id=await a.evaluate(()=>activeId);
   await b.reload();
@@ -499,7 +575,7 @@ async function checkRetry(browser,url,locale){
  const page=await browser.newPage({offline:true,locale});
  page.setDefaultTimeout(10000);
  await page.goto(url);
- await click(page,ru?'Начать рисовать →':'Start drawing →');
+ await click(page,ru?'Следующий шаг →':'Next step →');
  await click(page,ru?'Завершить сейчас':'Finish now');
  await page.evaluate(()=>{
   const write=Storage.prototype.setItem;
@@ -556,7 +632,7 @@ async function checkImport(browser,url,backup){
  assert.match(await status(),/Добавлено: 1/);
  await page.reload();
  assert.equal(await page.locator('.reminder p').innerText(),'<i>Test</i>');
- await click(page,'Начать рисовать →');
+ await click(page,'Следующий шаг →');
  await click(page,'Завершить сейчас');
  await page.locator('textarea').fill('черновик');
  await click(page,'Журнал');
@@ -643,7 +719,7 @@ async function checkDraftConflict(browser,url){
  context.setDefaultTimeout(5000);
  const a=await context.newPage(),b=await context.newPage();
  await a.goto(url);
- await click(a,'Start drawing →');
+ await click(a,'Next step →');
  await click(a,'Finish now');
  await a.evaluate(()=>{
   const write=Storage.prototype.setItem;
@@ -697,7 +773,7 @@ async function checkPendingImport(browser,url,locale){
  const page=await browser.newPage({offline:true,locale});
  page.setDefaultTimeout(10000);
  await page.goto(url);
- await click(page,ru?'Начать рисовать →':'Start drawing →');
+ await click(page,ru?'Следующий шаг →':'Next step →');
  await click(page,ru?'Завершить сейчас':'Finish now');
  await page.evaluate(()=>{
   const write=Storage.prototype.setItem;
@@ -742,7 +818,7 @@ async function checkBackupRecovery(browser,url){
  const page=await browser.newPage({offline:true,locale:'en-US'});
  page.setDefaultTimeout(5000);
  await page.goto(url);
- await click(page,'Start drawing →');
+ await click(page,'Next step →');
  await click(page,'Finish now');
  await page.fill('#note','unfinished');
  const snapshot=()=>page.evaluate(()=>Object.entries(localStorage).sort());
@@ -885,7 +961,7 @@ async function checkForkedResult(browser,url){
   const a=await context.newPage(),b=await context.newPage();
   const journal=()=>a.locator('nav').getByText('Journal').click();
   await a.goto(url);
-  await click(a,'Start drawing →');
+  await click(a,'Next step →');
   await click(a,'Finish now');
   await a.evaluate(()=>{
    const write=Storage.prototype.setItem;
@@ -924,7 +1000,7 @@ async function checkForkedResult(browser,url){
 async function checkCompletedDraft(browser,url){
  const page=await browser.newPage({offline:true,locale:'en-US'});
  await page.goto(url);
- await click(page,'Start drawing →');
+ await click(page,'Next step →');
  await click(page,'Finish now');
  const entry=await page.evaluate(()=>({entryId:activeId,id:state.run.id,mode:0,answer:1,
   date:'2026-01-01T00:00:00Z',note:'original'}));

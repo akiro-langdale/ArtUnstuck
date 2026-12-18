@@ -55,7 +55,10 @@ async function check(browser,locale){
  assert.equal(await length.getAttribute('aria-pressed'),'true');
  assert.equal(await p.locator('.tile').count(),6);
  await enter(p.locator('nav button').first());
- await enter(button(ru?'Начать рисовать →':'Start drawing →'));
+ await enter(button(ru?'Следующий шаг →':'Next step →'));
+ assert.ok(await focused(p.locator('.step')));
+ assert.equal(await p.locator('#progress').textContent(),ru?'Шаг 2 из 3':'Step 2 of 3');
+ await enter(button(ru?'← Назад':'← Back'));
  const group=p.getByRole('group',{name:ru?'Режим рисования':'Drawing mode'});
  await group.waitFor();
  const challenge=button(ru?'Вызов':'Challenge');
