@@ -111,3 +111,50 @@ const cards = [
  'Use the bare paper, light hatching and a solid fill.',
  'Keep the area of each value the same while changing the path your eye follows.']
 ].map(([id,need,min,title,a,b,c,hint,challenge])=>({id,need,min,title,steps:[a,b,c],hint,challenge}));
+
+// Keep IDs stable for saved sketches and journal entries.
+const ideas = [
+ ['lantern-wind','A lantern full of wind',
+  'Draw a lantern with one loose corner.',
+  'Add a line to show where the wind gets out.',
+  'Draw something caught in the gust.',
+  'Start with a tilted box and a loop for the handle.'],
+ ['cup-tide','A cup with its own tide',
+  'Draw a wide oval for the rim of a cup.',
+  'Curl a wave over the edge.',
+  'Leave a tiny boat stranded on the saucer.',
+  'Let the handle peek out from behind the wave.'],
+ ['boot-garden','A boot that grows a garden',
+  'Draw an L shape with a round toe.',
+  'Sprout two leaves from a lace hole.',
+  'Show where the roots have split the sole.',
+  'Use a zigzag for the laces.'],
+ ['cloud-pocket','A pocket that makes clouds',
+  'Draw a shirt pocket with a curved bottom.',
+  'Let a small cloud puff out of the opening.',
+  'Add a patch of rain below the pocket.',
+  'A few short dashes can stand in for stitches.'],
+ ['moon-snail','A snail carrying the moon',
+  'Draw a crescent resting on its side.',
+  'Give it a snail’s body and two long feelers.',
+  'Leave a trail of stars behind it.',
+  'Use two overlapping arcs for the crescent.'],
+ ['whale-kite','A kite that swims',
+  'Draw a diamond high on the page.',
+  'Give it fins and a whale’s tail.',
+  'Draw a curved string leading down to a tiny hand.',
+  'Try a triangle on each side for the fins.'],
+ ['house-legs','A house on tiptoe',
+  'Draw a little square with a steep roof.',
+  'Add two long legs balancing on their toes.',
+  'Draw the sleeping animal the house is stepping over.',
+  'Bend one knee higher than the other.'],
+ ['clock-nest','A clock where birds nest',
+  'Draw a circle with a small dot in the middle.',
+  'Draw two clock hands holding up a nest.',
+  'Add a beak poking out between the twigs.',
+  'Point the hands toward ten and two.']
+].map(([id,title,first,second,third,hint])=>({
+ id, title, need:1, min:2, steps:[first,second,third], hint,
+ challenge:'Fit the whole scene inside a matchbox-sized rectangle.'
+}));

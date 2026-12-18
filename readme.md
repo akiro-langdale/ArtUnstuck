@@ -12,6 +12,10 @@ For example, the first exercise asks you to draw a thumb-sized blob, turn the pa
 
 ## Choose a practice
 
+On **Home**, choose **Low on energy** to take a break or try one line. You can stop after that line or continue with **Echo a line**.
+
+Choose **Out of ideas** for a sketch prompt. **Another idea** cycles through eight offline prompts. **Start sketching** saves your choice as the current exercise.
+
 Explore **18 exercises** in the **Exercises** tab. Filter by what’s getting in the way or how much time you have.
 
 | What’s getting in the way? | 2 minutes | 5 minutes | 15 minutes |

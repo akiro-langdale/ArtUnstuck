@@ -4,7 +4,7 @@ function warn(){document.querySelector('#status').textContent='Storage is unavai
 try{state=JSON.parse(localStorage.getItem(key))||state}catch{warn()}
 function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch{warn()}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const get=id=>cards.find(c=>c.id===id);
+const get=id=>cards.find(c=>c.id===id) || ideas.find(c=>c.id===id);
 const btn=(label,fn,cls='')=>`<button class="${cls}" onclick="${fn}">${label}</button>`;
 function show(body,nav=-1){
  view.innerHTML=body;
@@ -23,7 +23,23 @@ function home(){
  <p>${esc(c.steps[r?.step||0])}</p>
  <div class="row">${btn(r?'Resume →':'Start drawing →',r?'session()':"start('"+c.id+"')",'cta')}${btn('Choose an exercise','library()')}</div></div>
  ${document.querySelector('#drawing').innerHTML}</section>
- <h2>What’s getting in the way?</h2><div class="grid">${needs.map((n,i)=>btn(`<small>0${i+1} &nbsp; ↗</small>${n}`,i===2?'lowEnergy()':"start('"+pick(i).id+"')",'tile')).join('')}</div>`,0);
+ <h2>What’s getting in the way?</h2><div class="grid">${needs.map((n,i)=>btn(`<small>0${i+1} &nbsp; ↗</small>${n}`,'chooseNeed('+i+')','tile')).join('')}</div>`,0);
+}
+function chooseNeed(index){
+ if(index===1)return showIdea(0);
+ if(index===2)return lowEnergy();
+ start(pick(index).id);
+}
+function showIdea(index){
+ const idea=ideas[index];
+ const next=(index+1)%ideas.length;
+ const label=state.run?.id===idea.id?'Resume sketch':'Start sketching';
+ show(`<section class="sheet">
+ <div class="meta">Out of ideas · 2 minutes</div>
+ <h1>${idea.title}</h1>
+ <p class="step">${idea.steps[0]}</p>
+ <div class="row">${btn(label,"start('"+idea.id+"')",'cta')}${btn('Another idea','showIdea('+next+')','out')}</div>
+ </section>`,0);
 }
 function lowEnergy(){
  show(`<section class="sheet">
