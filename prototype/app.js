@@ -218,7 +218,7 @@ function remaining(note){
 function updateNote(field){
  state.run.note=field.value;
  document.querySelector('#remaining').textContent=remaining(field.value);
- save();
+ save({noteEdited:true});
 }
 function question(){
  const r=state.run;

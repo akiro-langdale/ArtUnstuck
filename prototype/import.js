@@ -25,14 +25,31 @@ function signature(entry){
  const {date,id,mode,answer,note}=entry;
  return JSON.stringify([date?Date.parse(date):null,id,mode,answer,note]);
 }
-function importPlan(rows){
+function restoredId(row){
+ return contentId('restored',JSON.stringify([row.entryId,signature(row),!!row.recovered]));
+}
+async function importPlan(rows){
  const drafts=refresh();
  const byId=new Map([...drafts,...state.log].map(item=>[item.entryId,item]));
- const contents=new Set(state.log.map(signature));
- const legacy=new Set(state.log.filter(x=>x.entryId.startsWith('imported-')).map(signature));
+ const contents=new Map(state.log.map(x=>[signature(x),x]));
+ const legacy=new Map(state.log.filter(x=>x.entryId.startsWith('imported-')).map(x=>[signature(x),x]));
+ // Only hash possible originals when the file contains restored IDs.
+ const restoredKeys=new Set(rows.filter(x=>x?.entryId?.startsWith('restored-')).map(signature));
+ const originals=new Map();
+ const candidates=state.log.filter(entry=>restoredKeys.has(signature(entry)));
+ for(let i=0;i<candidates.length;i+=100){
+  await Promise.all(candidates.slice(i,i+100).map(async entry=>{
+   originals.set(await restoredId(entry),entry);
+  }));
+ }
+ const unsaved=new Set();
  const additions=[];
  let duplicates=0,errors=0,copies=0;
  const sources=new Map();
+ function match(entry){
+  if(pending.get(entry.entryId)?.record===entry)unsaved.add(entry);
+  else duplicates++;
+ }
  // Prefer IDs when both export formats occur in the same file.
  for(const row of [...rows.filter(x=>x?.entryId),...rows.filter(x=>!x?.entryId)]){
   if(!row){errors++;continue}
@@ -46,22 +63,24 @@ function importPlan(rows){
    if(original?.phase && original.id!==row.id){errors++;continue}
    if(original?.phase || (!original && byId.has(row.copyId)))id=row.copyId;
   }
-  const existing=byId.get(id);
+  const existing=byId.get(id) || originals.get(id);
   if(existing){
    if(existing.phase || signature(existing)!==key || !!existing.recovered!==row.recovered)errors++;
-   else duplicates++;
+   else match(existing);
    continue;
   }
   if(current(id)){errors++;continue}
-  if(row.entryId?legacy.has(key):contents.has(key)){duplicates++;continue}
+  const equivalent=(row.entryId?legacy:contents).get(key);
+  if(equivalent){match(equivalent);continue}
   const {generatedId,copyId,...entry}=row;
   entry.entryId=id;
   if(id===copyId)copies++;
   additions.push(entry);
   byId.set(id,entry);
-  contents.add(key);
+  contents.set(key,entry);
+  if(row.entryId && id===row.entryId)originals.set(copyId,entry);
  }
- return {additions,duplicates,errors,copies};
+ return {additions,duplicates,errors,copies,unsaved};
 }
 function importScreen(message){
  show(`<section class="sheet"><h1>${tr('Import journal','Импорт журнала')}</h1>
@@ -97,7 +116,7 @@ async function readBackup(input){
    if(!input.isConnected)return;
    await Promise.all(entries.slice(i,i+100).map(async row=>{
     if(!row)return;
-    if(row.entryId)row.copyId=await contentId('restored',JSON.stringify([row.entryId,signature(row),row.recovered]));
+    if(row.entryId)row.copyId=await restoredId(row);
     else row.generatedId=await contentId('imported',signature(row));
    }));
   }
@@ -108,16 +127,27 @@ async function readBackup(input){
  }
  if(input.isConnected)reviewBackup(entries);
 }
-function reviewBackup(rows,approved){
+async function reviewBackup(rows,approved){
+ const screen=view.firstElementChild;
  let added=0;
  try {
-  const {additions,duplicates,errors,copies}=importPlan(rows);
+  const {additions,duplicates,errors,copies,unsaved}=await importPlan(rows);
+  if(!screen.isConnected)return;
   const count=additions.length;
   const summary=tr(`New entries: ${count}. Duplicates: ${duplicates}. Errors: ${errors}.`,
-   `Новых записей: ${count}. Повторов: ${duplicates}. Ошибок: ${errors}.`);
+   `Новых записей: ${count}. Повторов: ${duplicates}. Ошибок: ${errors}.`)+
+   (unsaved.size?tr(` Unsaved: ${unsaved.size}.`,` Не сохранено: ${unsaved.size}.`):'');
   if(errors)return importScreen(summary+' '+tr(
    'Nothing imported. Check the fields, dates and conflicting IDs.',
    'Импорт отменён. Проверьте поля, даты и совпадающие идентификаторы.'));
+  if(unsaved.size){
+   importScreen(summary+tr(' Matching entries are only in this tab. Free up space and retry saving them before importing.',
+    ' Совпавшие записи есть только в этой вкладке. Освободите место и повторите их сохранение перед импортом.'));
+   return importAction(tr('Retry saving','Повторить сохранение'),()=>{
+    for(const entry of unsaved)retry(entry);
+    reviewBackup(rows);
+   });
+  }
   if(!count)return importScreen(summary+' '+tr('Nothing to add.','Добавлять нечего.'));
   if(!approved || additions.some(row=>!approved.has(row.entryId))){
    const warning=copies?tr(' Each matching draft will be kept and its journal entry added as a separate copy.',
@@ -135,6 +165,7 @@ function reviewBackup(rows,approved){
   importScreen(tr(`Added: ${added}. Duplicates skipped: ${duplicates}.`,
    `Добавлено: ${added}. Пропущено повторов: ${duplicates}.`));
  } catch {
+  if(!screen.isConnected)return;
   importScreen(tr(`Added: ${added}. Import stopped. Check browser storage and retry.`,
    `Добавлено: ${added}. Импорт остановлен. Проверьте доступ и свободное место в браузере.`));
   importAction(tr('Retry import','Повторить импорт'),()=>reviewBackup(rows,approved));

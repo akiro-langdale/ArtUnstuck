@@ -39,6 +39,7 @@ const assert=require('node:assert/strict');
  const [entry]=JSON.parse(backup);
  await checkImport(browser,p.url(),backup);
  await checkDraftConflict(browser,p.url());
+ for(const locale of ['en-US','ru-RU'])await checkPendingImport(browser,p.url(),locale);
  await checkBackupRecovery(browser,p.url());
  await checkDateOrder(browser,p.url());
  assert.equal(entry.note,note);
@@ -275,6 +276,7 @@ async function checkIntegrity(browser,url){
  await b.locator('textarea').fill('keep this');
  await click(b,'Skip question');
  await click(a,'Next →');
+ assert.equal(await a.getByRole('button',{name:/^Resume/}).count(),0);
  await click(a,'Journal');
  assert.equal(await a.locator('.entry p').last().innerText(),'keep this');
  await a.reload();
@@ -305,6 +307,30 @@ async function checkIntegrity(browser,url){
  await click(a,'Journal');
  assert.deepEqual((await a.locator('.entry p:last-of-type').allInnerTexts()).sort(),
   ['keep this','other result','pending result']);
+ for(const action of ['edit','finish','delete']){
+  await a.evaluate(()=>localStorage.clear());
+  await a.reload();
+  await click(a,'Start drawing →');
+  await click(a,'Finish now');
+  const id=await a.evaluate(()=>activeId);
+  await b.reload();
+  await b.fill('#note','remote');
+  if(action==='finish')await click(b,'Skip question');
+  if(action==='delete'){
+   b.once('dialog',d=>d.accept());
+   await click(b,'Discard session');
+  }
+  await a.fill('#note','fresh input');
+  assert.equal(await a.getByText('Retry saving drafts').count(),1,action);
+  await click(a,'Retry saving drafts');
+  await a.reload();
+  await a.locator('#note').waitFor();
+  const records=await a.evaluate(()=>Object.entries(localStorage)
+   .filter(([k])=>/:(entry|draft):/.test(k)).map(([,v])=>JSON.parse(v)));
+  assert.deepEqual(records.map(x=>x.note).sort(),action==='delete'?['fresh input']:['fresh input','remote']);
+  assert.notEqual(records.find(x=>x.note==='fresh input').entryId,id);
+  assert.equal(records.find(x=>x.entryId===id)?.phase,action==='edit'?'question':undefined);
+ }
  await context.close();
  console.log('OK: stale edits and discard without Web Locks, v2 draft, settings quota');
 }
@@ -538,6 +564,58 @@ async function checkDraftConflict(browser,url){
  console.log('OK: conflicting unsaved draft survives retry and reload');
 }
 
+async function exportJournal(page,ru=false){
+ const file=page.waitForEvent('download');
+ await click(page,ru?'Скачать журнал · JSON':'Download journal · JSON');
+ return JSON.parse(require('node:fs').readFileSync(await (await file).path(),'utf8'));
+}
+
+async function checkPendingImport(browser,url,locale){
+ const ru=locale==='ru-RU';
+ const page=await browser.newPage({offline:true,locale});
+ page.setDefaultTimeout(10000);
+ await page.goto(url);
+ await click(page,ru?'Начать рисовать →':'Start drawing →');
+ await click(page,ru?'Завершить сейчас':'Finish now');
+ await page.evaluate(()=>{
+  const write=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(key,value){
+   if(!window.allowWrites)throw new DOMException('Full','QuotaExceededError');
+   write.call(this,key,value);
+  };
+ });
+ const snapshot=()=>page.evaluate(()=>Object.entries(localStorage).sort());
+ const before=await snapshot();
+ await page.fill('#note','in memory');
+ await click(page,ru?'Набросок готов':'I made a sketch');
+ const journal=()=>page.locator('nav').getByText(ru?'Журнал':'Journal').click();
+ await journal();
+ const [entry]=await exportJournal(page,ru);
+ await page.evaluate(()=>window.allowWrites=true);
+ const unsaved=ru?/Повторов: 0.*Не сохранено: 1/:/Duplicates: 0.*Unsaved: 1/;
+ assert.match(await uploadJournal(page,[entry]),unsaved);
+ assert.deepEqual(await snapshot(),before);
+ await journal();
+ assert.match(await uploadJournal(page,[entry,{...entry,entryId:'other',note:'new'}]),unsaved);
+ assert.deepEqual(await snapshot(),before);
+ const retry=ru?'Повторить сохранение':'Retry saving';
+ await page.evaluate(()=>window.allowWrites=false);
+ await click(page,retry);
+ assert.match(await page.locator('main [role=status]').innerText(),unsaved);
+ assert.deepEqual(await snapshot(),before);
+ await page.evaluate(()=>window.allowWrites=true);
+ await click(page,retry);
+ assert.match(await page.locator('main [role=status]').innerText(),ru?/Новых записей: 1. Повторов: 1/:/New entries: 1. Duplicates: 1/);
+ await click(page,ru?'Добавить записи':'Add entries');
+ await page.reload();
+ await journal();
+ const saved=await exportJournal(page,ru);
+ assert.equal(saved.length,2);
+ assert.deepEqual(saved.filter(x=>x.note===entry.note),[{recovered:false,...entry}]);
+ await page.close();
+ console.log('OK: pending import and retry',locale);
+}
+
 async function checkBackupRecovery(browser,url){
  const page=await browser.newPage({offline:true,locale:'en-US'});
  page.setDefaultTimeout(5000);
@@ -551,9 +629,7 @@ async function checkBackupRecovery(browser,url){
  await page.fill('#note','finished');
  await click(page,'I made a sketch');
  await page.locator('nav').getByText('Journal').click();
- const file=page.waitForEvent('download');
- await click(page,'Download journal · JSON');
- const [entry]=JSON.parse(require('node:fs').readFileSync(await (await file).path(),'utf8'));
+ const [entry]=await exportJournal(page);
  await page.reload();
  await page.locator('#note').waitFor();
  await click(page,'Journal');
@@ -578,6 +654,27 @@ async function checkBackupRecovery(browser,url){
  assert.match(await uploadJournal(page,batch),/New entries: 0. Duplicates: 2/);
  await click(page,'Back to journal');
  assert.match(await uploadJournal(page,[entry,{...entry,note:'conflict'}]),/Errors: 1/);
+ await click(page,'Back to journal');
+ const copy=(await exportJournal(page)).find(x=>x.entryId===saved.entryId);
+ for(const [first,second] of [[entry,copy],[copy,entry]]){
+  for(const combined of [false,true]){
+   await page.evaluate(()=>localStorage.clear());
+   await page.reload();
+   await click(page,'Journal');
+   assert.match(await uploadJournal(page,combined?[first,second]:[first]),/New entries: 1.*Errors: 0/);
+   await click(page,'Add entries');
+   for(const row of [second,first,second]){
+    await click(page,'Back to journal');
+    assert.match(await uploadJournal(page,[row]),/New entries: 0. Duplicates: 1. Errors: 0/);
+   }
+   await click(page,'Back to journal');
+   assert.equal(await page.locator('.entry').count(),1);
+   assert.match(await uploadJournal(page,[{...entry,entryId:'unrelated'}]),/New entries: 1/);
+   await click(page,'Add entries');
+   await click(page,'Back to journal');
+   assert.equal(await page.locator('.entry').count(),2);
+  }
+ }
  await page.close();
  console.log('OK: export after quota failure, restore alongside draft, cancel and repeat');
 }

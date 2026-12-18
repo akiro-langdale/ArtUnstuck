@@ -41,7 +41,7 @@ Leave a short next step when you finish. Home shows your most recent non-empty n
 
 The app migrates the original journal and draft automatically. Each draft and journal entry has its own storage key. Browsers with Web Locks allow one tab at a time to edit a particular draft. Open Home in that tab to release it. Without Web Locks, the app checks for changes before saving or deleting. Avoid editing the same draft simultaneously because those checks and writes are separate operations. If an exercise is missing, its saved note is available in Journal. When storage is blocked, changes last only in the open tab.
 
-If another tab changes a draft while your edits are waiting to be saved, Home keeps your edits as a separate draft in memory. Free up space and select **Retry saving drafts** before closing or reloading the tab. Unfinished drafts are excluded from journal downloads.
+If another tab changes, completes or deletes a draft while you type a note or have edits waiting to be saved, Home keeps your edits as a separate draft in memory. Free up space and select **Retry saving drafts** before closing or reloading the tab. Unfinished drafts are excluded from journal downloads.
 
 After finishing, check the save status. If the entry could not be saved, keep the tab open and select **Retry saving** on the completion screen or in Journal. You can also download the journal with the pending entry before closing or reloading the tab.
 
@@ -49,7 +49,7 @@ Moving the HTML file, switching browsers or clearing browser data can make entri
 
 To restore a backup, open **Journal → Import journal · JSON** and choose a local file (up to 10 MB and 10,000 entries). Review the counts and select **Add entries**. Import works across both interface languages. It leaves drafts untouched and keeps notes from unavailable exercises.
 
-The app matches entries by ID. If an unfinished draft still has the same ID and exercise as a backed-up result, the preview offers to restore the result as a separate journal entry. For older exports without IDs the app compares the timestamp, exercise, mode, answer and note. Invalid rows or conflicting journal IDs stop the entire import before any writes. If storage fills up during a merge, free space and select **Retry import** or open the same file again. Entries already added will be skipped.
+The app matches entries by ID. If an unfinished draft still has the same ID and exercise as a backed-up result, the preview offers to restore the result as a separate journal entry. Importing the original and the exported copy in either order adds the result only once. If a matching result exists only in this tab, the preview lists it as **Unsaved**. Select **Retry saving** to save those results, then review any remaining additions. For older exports without IDs the app compares the timestamp, exercise, mode, answer and note. Invalid rows or conflicting journal IDs stop the entire import before any writes. If storage fills up during a merge, free space and select **Retry import** or open the same file again. Entries already added will be skipped.
 
 ## Development
 

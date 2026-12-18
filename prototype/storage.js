@@ -218,12 +218,14 @@ function selectDraft(draft){
  activeVersion=versions.get(draft) ?? null;
  if(draft)state.mode=draft.mode;
 }
-function save(){
+function save({noteEdited=false}={}){
  if(!state.run)return false;
  Object.assign(state.run,{mode:state.mode,date:new Date().toISOString(),revision:crypto.randomUUID()});
  const record={...state.run};
  const result=persist(record,activeVersion);
  if(result==='conflict'){
+  // Let refresh fork fresh input just like a queued edit after a quota failure.
+  if(noteEdited)pending.set(activeId,{record,expected:activeVersion});
   home();
   return false;
  }
