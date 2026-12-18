@@ -1,0 +1,49 @@
+const {chromium}=require('playwright');
+const {pathToFileURL}=require('node:url');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({channel:process.env.CHANNEL||'msedge',headless:true});
+ try {
+ const p=await browser.newPage({offline:true});
+ p.setDefaultTimeout(4000);
+ const errors=[];
+ p.on('pageerror',e=>errors.push(String(e)));
+ p.on('request',r=>{if(r.url().startsWith('http'))errors.push(r.url())});
+ const hit=name=>p.getByRole('button',{name,exact:true}).click();
+ await p.goto(pathToFileURL(path.resolve(__dirname,'../ArtUnstuck.html')).href);
+ assert.equal(await p.locator('html').getAttribute('lang'),'en');
+ assert.doesNotMatch(await p.content(),/\p{Script=Cyrillic}/u);
+ for(const width of [320,375,768,1280]){
+  await p.setViewportSize({width,height:820});
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(process.env.PREVIEW && [375,1280].includes(width))await p.screenshot({path:'preview'+width+'.png',fullPage:true});
+ }
+ await p.setViewportSize({width:375,height:720});
+ await hit('Start drawing →');await hit('Challenge');await hit('Start timer');await hit('Next →');
+ await p.reload();await hit('Resume →');
+ assert.match(await p.locator('main').innerText(),/2 of 3/i);
+ await hit('Pause');await hit('Next →');await hit('Finish →');
+ const note='<i>Test</i>';await p.locator('textarea').fill(note);await hit('I made a sketch');
+ await p.locator('nav').getByText('Journal').click();
+ assert.equal(await p.locator('.entry p').last().textContent(),note);
+ const [download]=await Promise.all([p.waitForEvent('download'),hit('Download journal · JSON')]);
+ const [entry]=JSON.parse(require('node:fs').readFileSync(await download.path(),'utf8'));
+ assert.equal(entry.note,note);
+ assert.equal(entry.title,'Who lives in this blob?');
+ assert.equal(entry.variant,'Challenge');
+ assert.equal(entry.outcome,'I made a sketch');
+ p.on('dialog',d=>d.accept());await hit('Delete');
+ await hit('Exercises');assert.equal(await p.locator('.tile').count(),18);
+ for(let i=0;i<18;i++){
+  await p.locator('.tile').nth(i).click();
+  assert.equal(await p.locator('a').count(),i>=9&&i<12?1:0);
+  await hit('Guided');await hit('Freeform');await hit('Challenge');
+  await hit('Next →');await hit('Next →');
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await hit('Finish →');await hit('Skip question');await hit('Exercises');
+ }
+ assert.deepEqual(errors,[]);
+ console.log('OK: offline file, widths, resume, timer, notes, export, delete, 18 sessions x 3 modes');
+ }finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1});

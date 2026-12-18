@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ArtUnstuck • Sketchbook</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#22263a;--blue:#3547bd;--paper:#faf8f1;--rule:#d8d6ca;--rust:#a43920}
+body{margin:0;color:var(--ink);font:17px/1.48 'Segoe UI',Arial,sans-serif;background:var(--paper)}
+header,main,footer{width:min(1040px,91%);margin:auto}
+header,footer,.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{justify-content:space-between;padding:20px 0}
+header{border-bottom:1px solid var(--ink)}
+.logo{font-size:24px;letter-spacing:-1.6px;font-weight:850;padding:0}
+.logo span{font-style:italic;color:var(--blue)}
+main{padding:42px 0;min-height:67vh;outline:none}
+footer{border-top:1px solid var(--rule);font-size:14px;color:#565968}
+h1,h2,p{margin:0 0 16px}
+h1{font:normal clamp(38px,5.7vw,72px)/1.04 Georgia,serif;letter-spacing:-.05em;text-wrap:balance}
+h2{font-size:21px;letter-spacing:-.5px}
+button,input,textarea,a{font:inherit;color:inherit}
+button,a{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:transparent;border:1px solid transparent;padding:10px 16px;border-radius:14px;font-weight:600;min-height:44px;font-size:16px}
+button:hover,a:hover{background:#e8e7df}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #d05527;outline-offset:3px}
+.on,.on:hover{background:#e1e4ff;color:#2434a2}
+.cta,.cta:hover{background:var(--blue);color:white;padding:14px 23px;font-size:18px}
+.cta:hover{background:#283696}
+.out,a{border-color:var(--rule);background:#fffdf8}
+.hero{display:grid;grid-template-columns:1.55fr 1fr;align-items:center;gap:18px;padding:4px 0 36px}
+.hero p{max-width:480px;font-size:20px;margin:20px 0 24px}
+svg{width:100%;height:auto}
+small,.meta{display:block;color:#575c70;font-size:14px;font-weight:500}
+.meta{color:var(--rust);font-weight:700;letter-spacing:1.6px;text-transform:uppercase;font-size:13px;margin:0 0 17px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.tile{display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:#fffdf9;border:1px solid var(--rule);padding:19px;gap:9px;font-size:19px;justify-content:flex-start}
+.tile:hover{background:#eef0ff;border-color:#989ed1}
+.tile small{color:var(--blue)}
+.sheet{max-width:770px;margin:auto}
+.panel{padding:clamp(18px,4vw,36px);border:1px solid var(--rule);border-radius:20px;background:#fffefa;margin:24px 0}
+.sheet h1{font-size:clamp(36px,5vw,58px)}
+.step{font:normal clamp(25px,3vw,34px)/1.25 Georgia,serif;letter-spacing:-.02em}
+.note{padding:14px 16px;background:#fff0cd;border-radius:10px;margin:18px 0}
+.space{justify-content:space-between}
+input,textarea{width:100%;padding:12px;border:1px solid #aaaba9;border-radius:10px;background:white;margin:8px 0 16px}
+textarea{resize:vertical}
+time{font-size:26px;font-variant-numeric:tabular-nums}
+hr{border:0;border-top:1px solid var(--rule);margin:24px 0}
+.bad{color:var(--rust)}
+.entry{overflow-wrap:anywhere;border-bottom:1px solid var(--rule);padding:20px 0}
+@media(max-width:740px){
+ header{padding:12px 0;gap:4px}nav{gap:1px}nav button,.row button{padding:9px 11px;font-size:15px}
+ .hero{grid-template-columns:1fr;position:relative;padding-bottom:30px}
+ .hero h1{max-width:72%;font-size:clamp(32px,7vw,46px)}
+ .hero svg{width:30%;position:absolute;right:0;top:8px}
+ .hero p{font-size:17px;margin:15px 0}
+ .grid{grid-template-columns:repeat(2,1fr);gap:8px}
+ .tile{padding:13px;font-size:16px}
+ main{padding:25px 0}.row{gap:5px}
+}
+@media(max-width:370px){.hero svg{display:none}.hero h1{max-width:none}.grid{grid-template-columns:1fr}}
+</style>
+<header><button class="logo" onclick="home()">Art<span>Unstuck</span></button>
+<nav><button onclick="home()">Home</button><button onclick="library()">Exercises</button><button onclick="journal()">Journal</button></nav></header>
+<main id="view" tabindex="-1"></main>
+<footer><span id="status">Personal sketchbook · Stored in this browser</span><span>ArtUnstuck &nbsp; / &nbsp; Prototype 01</span></footer>
+<template id="drawing">
+<svg viewBox="0 0 400 305" aria-hidden="true">
+<defs><pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#bcb8aa"/></pattern></defs>
+<rect x="7" y="12" width="384" height="280" rx="18" fill="url(#dots)"/>
+<g fill="none" stroke="#22263a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+<path d="M25 242q56-30 98-5t81-2q52-29 142 6M58 254q31-11 60-7m139-1q47-11 78 7" stroke-width="2"/>
+<path d="M174 176Q126 194 117 225q-11 5-18-3-13-8-16 7l37 9q13-33 67-39M208 177q39 5 53 32 20-30 33-15l-29 31q-29-28-67-28" fill="#22263a"/>
+<path d="M85 143C52 66 137 53 165 83 175 20 285 25 248 87 342 60 313 190 259 176 266 235 146 207 156 185 107 211 57 170 85 143" stroke="none" fill="#ff7145"/>
+<path d="M126 136q-59 31-87 5l-7-10m7 10-13-2m13 2-9 7M232 143q65 51 84-10"/>
+<g transform="rotate(22 320 129)"><path d="M310 47h20v144l-10 33-10-33z" fill="#ffe392"/><path d="M310 71h20m-20 119 10-5 10 5m-10-119v114" stroke-width="2"/><path d="M316 211h8l-4 13z" fill="#22263a"/></g>
+<path d="M307 129q24-9 23 6t-22 4" fill="#ff7145"/>
+<ellipse cx="198" cy="104" rx="14" ry="20" fill="#fffdf8"/><ellipse cx="231" cy="100" rx="14" ry="20" fill="#fffdf8"/>
+<path d="M204 101v10m34-15v10" stroke-width="8"/><path d="M208 141q13 7 22-8"/>
+<path stroke="#3547bd" d="M48 60q20 23 29 1-13 22 3 35-20-20-35-6 15-17 3-30zm260 6-4-23m28 18 12-29m-2 41 22-13M57 189l-26 13m33-2-10 13"/>
+</g></svg>
+</template>
+<script>
+const needs = ['Afraid to start', 'Out of ideas', 'Low on energy', 'Lost in references', 'Stuck in a rut', 'Stuck on a piece'];
+const modes = ['Guided', 'Freeform', 'Challenge'];
+// Each row contains an ID, a need index, minutes, a title, three steps, a hint and a challenge.
+const cards = [
+['cloud',0,2,'Who lives in this blob?',
+ 'Draw a wobbly blob about the size of your thumb.',
+ 'Turn the page. Find a spot for an eye and add a dot.',
+ 'Give your creature one detail that tells us where it’s rushing off to.',
+ 'Draw a loop, fill it in and add two little feet.',
+ 'Draw the silhouette again. Can you make it look like it’s in a hurry without drawing a face?'],
+['line',0,5,'Blind contour',
+ 'Put your pencil on the page and look at your other hand.',
+ 'Trace the outline of your hand slowly, keeping your eyes on your hand the whole time.',
+ 'Look down at the page and fill in one unexpected gap.',
+ 'Start at the tip of your thumb. One finger is enough.',
+ 'Follow the outline of an object in your hand without lifting your pencil.'],
+['draft',0,15,'Three rough drafts',
+ 'Draw three frames, each the size of a matchbox.',
+ 'Sketch the same scene three times. Try a tilted horizon, an extra shadow and an oversized object.',
+ 'Circle one happy accident you’d like to try again.',
+ 'Try a mug by a window. Start with a rectangle for the window.',
+ 'Give each scene a different mood by playing up the mistake.'],
+['key',1,2,'A key to the weather',
+ 'Draw a circle with a long stem. That’s your key.',
+ 'Replace the teeth with the kind of weather the key unlocks.',
+ 'Add a clue about who carries it.',
+ 'Three drops for teeth could unlock a rainy day.',
+ 'Draw a second key. Suggest the weather using only the texture of the metal.'],
+['guest',1,5,'The night shift',
+ 'Draw a small, bright rectangle in the dark.',
+ 'Inside it, sketch the silhouette of someone awake while everyone else sleeps.',
+ 'Leave a clue outside the window about what they’re doing.',
+ 'A baker’s hat peeks over the sill. Flour drifts out the window.',
+ 'Reveal the person’s job using only the shadow they cast.'],
+['station',1,15,'A bus stop for a giant',
+ 'Draw a tiny bench next to an enormous boot.',
+ 'Design a bus stop where two passengers of very different sizes can wait together.',
+ 'Add one small thing a passenger made for the other.',
+ 'Start with two rectangles and a ladder between them.',
+ 'Sketch a second view from the smaller passenger’s perspective.'],
+['echo',2,2,'Echo a line',
+ 'Draw one slow wave from the edge of the page.',
+ 'Draw another alongside it. Leave as much space as you like.',
+ 'Stop whenever you want. If you feel like it, put a dot in the quietest spot.',
+ 'Two waves are plenty.',
+ 'Vary the gaps between lines to suggest folds in fabric.'],
+['shadow',2,5,'A shadow on the table',
+ 'Trace the shadow of a nearby object or draw it from memory.',
+ 'Fill part of the shape with a few widely spaced strokes.',
+ 'Pick one edge and soften it.',
+ 'Lay a pencil across the page and start with its shadow.',
+ 'Show two different surfaces while keeping the spacing between strokes the same.'],
+['weather',2,15,'A palmful of rhythm',
+ 'Make a patch of short strokes to the beat of a familiar song.',
+ 'When the music changes, change your pressure or direction.',
+ 'Leave a gap the size of your palm in the pattern. You can stop early.',
+ 'Try humming and tapping out dots in time.',
+ 'Keep the rhythm steady and vary only the edges of the patch.'],
+['memory',3,2,'Look away and draw',
+ 'Pick a Pin or a nearby object. Trace its most striking curve with your finger.',
+ 'Look away and draw the curve from memory.',
+ 'Turn it into a completely different object.',
+ 'The curve of a mug handle could become a whale’s back.',
+ 'Change the scale of the object while keeping the curve recognizable.'],
+['borrow',3,5,'From window to ocean',
+ 'Find the brightest spot in a photo, then put the photo away.',
+ 'Mark that spot on your page. Imagine the light is shining underwater.',
+ 'Draw something swimming toward the light.',
+ 'Try a white circle surrounded by water, with a tiny dark fish nearby.',
+ 'Keep the balance of light and dark while changing every object in the scene.'],
+['mix',3,15,'Leaf-powered travel',
+ 'Look at a plant and a vehicle. Remember the shape of one leaf and how the vehicle moves. Put both references away.',
+ 'Sketch three machines that use those leaves to move.',
+ 'Pick a silhouette and add a passenger to show its size.',
+ 'Try giving a bicycle two maple leaves for wheels.',
+ 'Draw the same mechanism at rest and in motion.'],
+['invert',4,2,'Draw the air',
+ 'Find a gap between two objects and fill in the shape of that gap.',
+ 'Add a second gap, leaving the objects themselves blank.',
+ 'Look for shapes you can recognize without an outline.',
+ 'Try the space inside a mug handle.',
+ 'Make one edge part of two distinct silhouettes.'],
+['swap',4,5,'Soft stone',
+ 'Sketch a familiar hard object in three lines.',
+ 'Imagine it’s made of velvet. Show where it sags.',
+ 'Put a seam somewhere unexpected.',
+ 'Try a cube with a drooping top.',
+ 'Keep the outline fixed. Change only the highlights and shadows.'],
+['stage',4,15,'Switch viewpoints',
+ 'Sketch a table with two objects on it from eye level.',
+ 'Draw the scene again from an ant’s point of view, then from a ceiling light’s.',
+ 'Pick one view and crop it to hide a secret.',
+ 'An apple and a glass are enough to start.',
+ 'Shift the focus in each frame by letting one shape overlap another.'],
+['patch',5,2,'One square inch',
+ 'On a separate page, copy a tiny part of the piece you’re working on.',
+ 'Change one edge or one patch of color in the copy.',
+ 'Note one change you might try. You can leave the original alone for now.',
+ 'If you don’t have the piece handy, draw a corner you remember.',
+ 'Move the focal point by changing only the sharpness of an edge.'],
+['fork',5,5,'Two ways forward',
+ 'Make two tiny copies of your composition using simple shapes.',
+ 'Remove the most striking detail from the first. Double its size in the second.',
+ 'Notice where your eye goes now. Write down one change to try in the original.',
+ 'Try reducing the whole drawing to three ovals of different sizes.',
+ 'See if the story still comes across without the main character.'],
+['value',5,15,'A light check',
+ 'Squint at your piece and sketch a thumbnail using just three values.',
+ 'Make a second thumbnail with the strongest contrast somewhere else.',
+ 'Step back, compare both versions and choose one change to try.',
+ 'Use the bare paper, light hatching and a solid fill.',
+ 'Keep the area of each value the same while changing the path your eye follows.']
+].map(([id,need,min,title,a,b,c,hint,challenge])=>({id,need,min,title,steps:[a,b,c],hint,challenge}));
+
+const view=document.querySelector('#view'), key='artunstuck:demo:1';
+let state={log:[],mode:0,run:null}, filter=-1, duration=0;
+function warn(){document.querySelector('#status').textContent='Storage is unavailable. Download your journal before closing this page.'}
+try{state=JSON.parse(localStorage.getItem(key))||state}catch{warn()}
+function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch{warn()}}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const get=id=>cards.find(c=>c.id===id);
+const btn=(label,fn,cls='')=>`<button class="${cls}" onclick="${fn}">${label}</button>`;
+function show(body,nav=-1){
+ view.innerHTML=body;
+ document.querySelectorAll('nav button').forEach((el,i)=>el.classList.toggle('on',i===nav));
+ view.focus({preventScroll:true});window.scrollTo(0,0);
+}
+function pick(need){
+ const recent=state.log.slice(0,4).map(x=>x.id);
+ const pool=cards.filter(c=>c.min===2 && (need===undefined?c.need<3:c.need===need));
+ return pool.find(c=>!recent.includes(c.id))||pool[0];
+}
+function home(){
+ const r=state.run, c=r?get(r.id):pick();
+ show(`<section class="hero"><div><div class="meta">${r?'Resume · '+esc(c.title):'Warm-up · 2 minutes'}</div>
+ <h1>${r?'Ready to pick up where you left off?':'Start small'}</h1>
+ <p>${esc(c.steps[r?.step||0])}</p>
+ <div class="row">${btn(r?'Resume →':'Start drawing →',r?'session()':"start('"+c.id+"')",'cta')}${btn('Choose an exercise','library()')}</div></div>
+ ${document.querySelector('#drawing').innerHTML}</section>
+ <h2>What’s getting in the way?</h2><div class="grid">${needs.map((n,i)=>btn(`<small>0${i+1} &nbsp; ↗</small>${n}`,"start('"+pick(i).id+"')",'tile')).join('')}</div>`,0);
+}
+function library(n=-1,t=0){
+ filter=n;duration=t;
+ show(`<h1>Exercises</h1><p>Pick an exercise. The times are just a guide.</p>
+ <div class="row">${['All',...needs].map((x,i)=>btn(x,'library('+(i-1)+','+t+')',n===i-1?'on':'')).join('')}</div>
+ <hr><div class="row">${[0,2,5,15].map(x=>btn(x?x+' min':'Any length','library('+n+','+x+')',t===x?'on':'')).join('')}</div><br>
+ <div class="grid">${cards.filter(c=>(n<0||c.need===n)&&(!t||c.min===t)).map(c=>btn(`<small>${needs[c.need]} · ${c.min} min</small>${c.title}`,"start('"+c.id+"')",'tile')).join('')}</div>`,1)
+}
+function start(id){
+ if(state.run&&state.run.id===id)return session();
+ if(state.run&&!confirm('Replace your current exercise? You’ll lose your progress and any unfinished note.'))return;
+ state.run={id,step:0,left:get(id).min*60,end:0,note:''};save();session()
+}
+function discard(){if(confirm('End this session without a journal entry?')){state.run=null;save();home()}}
+function setMode(m){state.mode=m;save();session()}
+function move(i){state.run.step=i;save();session()}
+function seconds(r){return r.end?Math.max(0,Math.ceil((r.end-Date.now())/1000)):r.left}
+function toggleTimer(){
+ const r=state.run;
+ if(r.end){r.left=seconds(r);r.end=0}
+ else r.end=Date.now()+r.left*1000;
+ save();session()
+}
+function tick(){
+ const r=state.run, el=document.querySelector('time');if(!el||!r)return;
+ const s=seconds(r);
+ el.textContent=s?[Math.floor(s/60),s%60].map(n=>String(n).padStart(2,'0')).join(':'):'Time’s up. Keep drawing if you like.';
+ if(!s)document.querySelector('#toggle').hidden=true
+}
+setInterval(tick,500);
+function session(){
+ const r=state.run,c=get(r.id),m=state.mode,i=r.step;
+ show(`<div class="sheet"><div class="row space"><small>${needs[c.need]} · ${c.min} min</small>${btn('Save for later','home()')}</div>
+ <h1>${c.title}</h1>
+ <div class="row">${modes.map((x,j)=>btn(x,'setMode('+j+')',j===m?'on':'')).join('')}</div>
+ <section class="panel"><div class="meta">Step ${i+1} of 3</div>
+ <p class="step">${c.steps[i]}</p>
+ ${m===1?'':`<p class="note">${m===0?c.hint:'Try this · '+c.challenge}</p>`}
+ ${!i&&c.need===3?'<p><a href="https://www.pinterest.com/" target="_blank" rel="noopener noreferrer">Open Pinterest ↗</a></p><small>Offline? Use a nearby object or a photo on your device. For two references, picture a leaf and a bicycle.</small><br>':''}
+ <div class="row space">${i?btn('← Back','move('+(i-1)+')'):''}${i<2?btn('Next →','move('+(i+1)+')','cta'):btn('Finish →','finish()','cta')}</div></section>
+ <div class="row space"><div class="row"><time></time><span id="toggle">${btn(r.end?'Pause':r.left===c.min*60?'Start timer':'Resume timer','toggleTimer()','out')}</span></div>
+ ${i<2?btn('Finish now','finish()'):''}</div><hr>
+ <small>Draw on paper or in your favorite app. The optional timer keeps running when you switch windows.</small>
+ ${btn('Discard session','discard()','bad')}</div>`);tick()
+}
+const answers=['Yes, I’ll keep drawing','I made a sketch','Not yet','Skip question'];
+function finish(){
+ const r=state.run;r.left=seconds(r);r.end=0;save();
+ show(`<div class="sheet"><div class="meta">${get(r.id).title}</div><h1>Did you get started?</h1>
+ <p>Any answer is fine. You don’t need to show your drawing.</p>
+ <label>Where would you like to pick up next time? <small>Optional</small>
+ <textarea maxlength="400" placeholder="Maybe try longer legs…" oninput="state.run.note=this.value;save()">${esc(r.note)}</textarea></label>
+ <div class="row">${answers.map((a,i)=>btn(a,'record('+i+')',i===0?'cta':'out')).join('')}</div>
+ <hr>${btn('← Back to exercise','session()')}${btn('Discard session','discard()')}</div>`)
+}
+function record(a){
+ if(!state.run)return;
+ const {id,note}=state.run;
+ state.log.unshift({id,note,mode:state.mode,answer:a,date:new Date().toISOString()});
+ state.run=null;save();
+ show(`<div class="sheet"><div class="meta">Journal entry</div><h1>${['Keep going at your own pace','You’ve got a sketch','It’s okay to take a break','See you next time'][a]}</h1>
+ ${note?'<p class="entry">'+esc(note)+'</p>':''}<div class="row">${btn('Home','home()','cta')}${btn('Journal','journal()')}${a===2?btn('Try a simple line',"start('echo')"):''}</div></div>`)
+}
+function removeEntry(i){if(confirm('Delete this journal entry?')){state.log.splice(i,1);save();journal()}}
+function downloadLog(){
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(state.log.map(x=>({...x,title:get(x.id).title,outcome:answers[x.answer],variant:modes[x.mode]})),null,2)],{type:'application/json'}));
+ a.download='ArtUnstuck-journal.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+function journal(){
+ show(`<div class="sheet"><h1>Journal</h1>
+ <p>Entries stay in this browser. Moving the file or clearing browser data may erase them.</p>
+ ${state.log.length?btn('Download journal · JSON','downloadLog()','out'):'<p>Your notes will appear here after your first session.</p>'+btn('Home','home()','cta')}
+ ${state.log.map((x,i)=>`<section class="entry"><small>${new Date(x.date).toLocaleString('en-US')} · ${modes[x.mode]}</small><h2>${get(x.id).title}</h2><p>${x.answer===3?'Skipped':answers[x.answer]}</p><p>${esc(x.note)}</p><div class="row">${btn('Repeat',"start('"+x.id+"')",'out')}${btn('Delete','removeEntry('+i+')','bad')}</div></section>`).join('')}</div>`,2)
+}
+home();
+
+</script>
+</html>

@@ -1,0 +1,22 @@
+node_modules/
+dist/
+target/
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.key
+ArtUnstuck-journal*.json
+.DS_Store
+Thumbs.db
+
+# Keep design notes and generated previews local.
+/docs/
+/preview*.png
+*.md
+!/readme.md

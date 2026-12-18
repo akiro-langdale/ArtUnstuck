@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ArtUnstuck • Sketchbook</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#22263a;--blue:#3547bd;--paper:#faf8f1;--rule:#d8d6ca;--rust:#a43920}
+body{margin:0;color:var(--ink);font:17px/1.48 'Segoe UI',Arial,sans-serif;background:var(--paper)}
+header,main,footer{width:min(1040px,91%);margin:auto}
+header,footer,.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{justify-content:space-between;padding:20px 0}
+header{border-bottom:1px solid var(--ink)}
+.logo{font-size:24px;letter-spacing:-1.6px;font-weight:850;padding:0}
+.logo span{font-style:italic;color:var(--blue)}
+main{padding:42px 0;min-height:67vh;outline:none}
+footer{border-top:1px solid var(--rule);font-size:14px;color:#565968}
+h1,h2,p{margin:0 0 16px}
+h1{font:normal clamp(38px,5.7vw,72px)/1.04 Georgia,serif;letter-spacing:-.05em;text-wrap:balance}
+h2{font-size:21px;letter-spacing:-.5px}
+button,input,textarea,a{font:inherit;color:inherit}
+button,a{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:transparent;border:1px solid transparent;padding:10px 16px;border-radius:14px;font-weight:600;min-height:44px;font-size:16px}
+button:hover,a:hover{background:#e8e7df}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #d05527;outline-offset:3px}
+.on,.on:hover{background:#e1e4ff;color:#2434a2}
+.cta,.cta:hover{background:var(--blue);color:white;padding:14px 23px;font-size:18px}
+.cta:hover{background:#283696}
+.out,a{border-color:var(--rule);background:#fffdf8}
+.hero{display:grid;grid-template-columns:1.55fr 1fr;align-items:center;gap:18px;padding:4px 0 36px}
+.hero p{max-width:480px;font-size:20px;margin:20px 0 24px}
+svg{width:100%;height:auto}
+small,.meta{display:block;color:#575c70;font-size:14px;font-weight:500}
+.meta{color:var(--rust);font-weight:700;letter-spacing:1.6px;text-transform:uppercase;font-size:13px;margin:0 0 17px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.tile{display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:#fffdf9;border:1px solid var(--rule);padding:19px;gap:9px;font-size:19px;justify-content:flex-start}
+.tile:hover{background:#eef0ff;border-color:#989ed1}
+.tile small{color:var(--blue)}
+.sheet{max-width:770px;margin:auto}
+.panel{padding:clamp(18px,4vw,36px);border:1px solid var(--rule);border-radius:20px;background:#fffefa;margin:24px 0}
+.sheet h1{font-size:clamp(36px,5vw,58px)}
+.step{font:normal clamp(25px,3vw,34px)/1.25 Georgia,serif;letter-spacing:-.02em}
+.note{padding:14px 16px;background:#fff0cd;border-radius:10px;margin:18px 0}
+.space{justify-content:space-between}
+input,textarea{width:100%;padding:12px;border:1px solid #aaaba9;border-radius:10px;background:white;margin:8px 0 16px}
+textarea{resize:vertical}
+time{font-size:26px;font-variant-numeric:tabular-nums}
+hr{border:0;border-top:1px solid var(--rule);margin:24px 0}
+.bad{color:var(--rust)}
+.entry{overflow-wrap:anywhere;border-bottom:1px solid var(--rule);padding:20px 0}
+@media(max-width:740px){
+ header{padding:12px 0;gap:4px}nav{gap:1px}nav button,.row button{padding:9px 11px;font-size:15px}
+ .hero{grid-template-columns:1fr;position:relative;padding-bottom:30px}
+ .hero h1{max-width:72%;font-size:clamp(32px,7vw,46px)}
+ .hero svg{width:30%;position:absolute;right:0;top:8px}
+ .hero p{font-size:17px;margin:15px 0}
+ .grid{grid-template-columns:repeat(2,1fr);gap:8px}
+ .tile{padding:13px;font-size:16px}
+ main{padding:25px 0}.row{gap:5px}
+}
+@media(max-width:370px){.hero svg{display:none}.hero h1{max-width:none}.grid{grid-template-columns:1fr}}
+</style>
+<header><button class="logo" onclick="home()">Art<span>Unstuck</span></button>
+<nav><button onclick="home()">Home</button><button onclick="library()">Exercises</button><button onclick="journal()">Journal</button></nav></header>
+<main id="view" tabindex="-1"></main>
+<footer><span id="status">Personal sketchbook · Stored in this browser</span><span>ArtUnstuck &nbsp; / &nbsp; Prototype 01</span></footer>
+<template id="drawing">
+<svg viewBox="0 0 400 305" aria-hidden="true">
+<defs><pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#bcb8aa"/></pattern></defs>
+<rect x="7" y="12" width="384" height="280" rx="18" fill="url(#dots)"/>
+<g fill="none" stroke="#22263a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+<path d="M25 242q56-30 98-5t81-2q52-29 142 6M58 254q31-11 60-7m139-1q47-11 78 7" stroke-width="2"/>
+<path d="M174 176Q126 194 117 225q-11 5-18-3-13-8-16 7l37 9q13-33 67-39M208 177q39 5 53 32 20-30 33-15l-29 31q-29-28-67-28" fill="#22263a"/>
+<path d="M85 143C52 66 137 53 165 83 175 20 285 25 248 87 342 60 313 190 259 176 266 235 146 207 156 185 107 211 57 170 85 143" stroke="none" fill="#ff7145"/>
+<path d="M126 136q-59 31-87 5l-7-10m7 10-13-2m13 2-9 7M232 143q65 51 84-10"/>
+<g transform="rotate(22 320 129)"><path d="M310 47h20v144l-10 33-10-33z" fill="#ffe392"/><path d="M310 71h20m-20 119 10-5 10 5m-10-119v114" stroke-width="2"/><path d="M316 211h8l-4 13z" fill="#22263a"/></g>
+<path d="M307 129q24-9 23 6t-22 4" fill="#ff7145"/>
+<ellipse cx="198" cy="104" rx="14" ry="20" fill="#fffdf8"/><ellipse cx="231" cy="100" rx="14" ry="20" fill="#fffdf8"/>
+<path d="M204 101v10m34-15v10" stroke-width="8"/><path d="M208 141q13 7 22-8"/>
+<path stroke="#3547bd" d="M48 60q20 23 29 1-13 22 3 35-20-20-35-6 15-17 3-30zm260 6-4-23m28 18 12-29m-2 41 22-13M57 189l-26 13m33-2-10 13"/>
+</g></svg>
+</template>
+<script>
+/*CATALOG*/
+/*APP*/
+</script>
+</html>
