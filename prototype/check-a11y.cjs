@@ -55,6 +55,11 @@ async function check(browser,locale){
  assert.equal(await length.getAttribute('aria-pressed'),'true');
  assert.equal(await p.locator('.tile').count(),6);
  await enter(p.locator('nav button').first());
+ await enter(p.getByRole('button',{name:ru?/Мало сил/:/Low on energy/}));
+ await audit();
+ await enter(button(ru?'Провести одну линию':'Draw one line'));
+ await audit();
+ await enter(button(ru?'На этом всё':'Stop here'));
  await enter(button(ru?'Следующий шаг →':'Next step →'));
  assert.ok(await focused(p.locator('.step')));
  assert.equal(await p.locator('#progress').textContent(),ru?'Шаг 2 из 3':'Step 2 of 3');

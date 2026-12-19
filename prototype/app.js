@@ -85,17 +85,28 @@ function showIdea(index){
 function lowEnergy(){
  show(`<section class="sheet">
  <h1>${tr('Low on energy','Мало сил')}</h1>
- <p>${tr('Draw one short line if you feel up to it. You can stop there.','Если есть силы, проведите одну короткую линию. На этом можно остановиться.')}</p>
- <div class="row">${btn(tr('Try one line','Провести линию'),'oneLine()','cta')}${btn(tr('Take a break','Отдохнуть'),'home()','out')}</div>
+ <p>${tr('It’s fine to rest. If you feel like drawing, one line is enough.','Можно просто отдохнуть. Если хочется порисовать, одной линии достаточно.')}</p>
+ <div class="row">${btn(tr('Rest without drawing','Отдохнуть без рисунка'),'home()','cta')}${btn(tr('Draw one line','Провести одну линию'),'oneLine()','out')}</div>
  </section>`,0);
 }
+function echoDraft(){
+ const drafts=refresh().filter(d=>d.id==='echo');
+ return drafts.find(d=>d.entryId===activeId) || drafts[0];
+}
 function oneLine(){
- const continueLabel=state.run?.id==='echo'?tr('Resume Echo a line','Вернуться к «Эху линии»'):tr('Continue with Echo a line','Перейти к «Эху линии»');
+ const continueLabel=echoDraft()?tr('Resume Echo a line','Вернуться к «Эху линии»'):tr('Add a second line','Добавить вторую линию');
  show(`<section class="sheet">
  <h1>${tr('One line','Одна линия')}</h1>
- <p class="step">${tr('Put your pencil or stylus down and pull one short line toward you.','Коснитесь листа карандашом или экрана стилусом и проведите короткую линию к себе.')}</p>
- <div class="row">${btn(tr('Done for now','На сегодня всё'),'home()','cta')}${btn(continueLabel,"start('echo')",'out')}</div>
+ <p class="step">${esc(get('echo').steps[0])}</p>
+ <p>${tr('You can stop here or continue with Echo a line.','Можно остановиться или продолжить упражнение «Эхо линии».')}</p>
+ <div class="row">${btn(tr('Stop here','На этом всё'),'home()','cta')}${btn(continueLabel,'continueLine()','out')}</div>
  </section>`,0);
+}
+function continueLine(){
+ if(opening)return;
+ // Recheck after the preview. Never replace an unrelated draft.
+ selectDraft(echoDraft());
+ start('echo',1);
 }
 function filterButton(label,n,t,selected){
  return btn(label,'library('+n+','+t+',this.parentElement.id)',selected?'on':'');

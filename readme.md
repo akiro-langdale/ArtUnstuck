@@ -14,7 +14,7 @@ For example, the first exercise asks you to draw a small blob, turn the page and
 
 ## Choose a practice
 
-On **Home**, choose **Low on energy** to take a break or try one line. You can stop after that line or continue with **Echo a line**.
+On **Home**, choose **Low on energy**. **Rest without drawing** takes you home. **Draw one line** gives you a single prompt without a timer. Choose **Stop here** to go home or **Add a second line** to start at step 2 of **Echo a line**. If you already have that exercise open, you can resume it where you left off. Other drafts and unfinished notes stay intact.
 
 Choose **Out of ideas** for a sketch prompt. **Another idea** cycles through eight offline prompts. **Next step** saves your choice and opens step two. Browsing ideas leaves existing drafts untouched.
 
