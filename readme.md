@@ -37,7 +37,7 @@ Reference exercises let you open Pinterest in a separate tab. You can also use a
 
 The app runs locally without an account or a server. It stores your current session, selected mode and journal entries in your browser when local storage is available. Your drawings stay on paper or in your drawing app.
 
-Leave a short next step when you finish. Home shows your most recent non-empty note with its exercise title. Reloading during the final question brings back the question and unfinished note.
+Leave a short next step when you finish. At the top of Home, **Your next step** shows your most recent non-empty note with its exercise title. Finishing another exercise without a note keeps that reminder visible. Reloading during the final question brings back the question and unfinished note.
 
 The app migrates the original journal and draft automatically. Each draft and journal entry has its own storage key. Browsers with Web Locks allow one tab at a time to edit a particular draft. Open Home in that tab to release it. Without Web Locks, the app checks for changes before saving or deleting. Avoid editing the same draft simultaneously because those checks and writes are separate operations. If an exercise is missing, its saved note is available in Journal. When storage is blocked, changes last only in the open tab.
 

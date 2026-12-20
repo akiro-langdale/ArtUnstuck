@@ -38,6 +38,7 @@ const assert=require('node:assert/strict');
  const backup=require('node:fs').readFileSync(await download.path());
  const [entry]=JSON.parse(backup);
  for(const locale of ['en-US','ru-RU'])await checkFirstStroke(browser,p.url(),locale);
+ for(const locale of ['en-US','ru-RU'])await checkReturnNote(browser,p.url(),locale);
  for(const locale of ['en-US','ru-RU'])await checkLowEnergy(browser,p.url(),locale);
  await checkAndroidRecovery(browser,p.url());
  await checkImport(browser,p.url(),backup);
@@ -1107,4 +1108,33 @@ async function checkDateOrder(browser,url){
  assert.match(await uploadJournal(page,[{...row,note:'later',date:'2026-12-18T02:30:00+03:00'}]),/Duplicates: 1/);
  await page.close();
  console.log('OK: journal and reminder use chronological order across time zones');
+}
+
+async function checkReturnNote(browser,url,locale){
+ const ru=locale==='ru-RU';
+ const context=await browser.newContext({locale,offline:true,viewport:{width:320,height:568}});
+ try {
+  const page=await context.newPage();
+  await page.goto(url);
+  const note=ru?'Добавить тень под лапой':'Add a shadow under the paw';
+  for(const text of [note,'']){
+   await click(page,ru?'Следующий шаг →':'Next step →');
+   await click(page,ru?'Завершить сейчас':'Finish now');
+   await page.locator('textarea').fill(text);
+   await click(page,ru?'Набросок готов':'I made a sketch');
+   await page.locator('nav').getByText(ru?'Главная':'Home').click();
+  }
+  await page.close();
+  const reopened=await context.newPage();
+  await reopened.goto(url);
+  const name=ru?'Ваш следующий шаг · Кто живёт в этой кляксе?':'Your next step · Who lives in this blob?';
+  const reminder=reopened.getByRole('complementary',{name,exact:true});
+  assert.equal(await reminder.locator('p').innerText(),note);
+  const bounds=await reminder.boundingBox();
+  assert.ok(bounds.y>=0 && bounds.y+bounds.height<=568);
+  await click(reopened,ru?'Журнал':'Journal');
+  assert.deepEqual(await reopened.locator('.entry p:last-of-type').allTextContents(),['',note]);
+ } finally {
+  await context.close();
+ }
 }

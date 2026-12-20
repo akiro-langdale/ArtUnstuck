@@ -42,21 +42,20 @@ function home(){
  const drafts=refresh();
  selectDraft(drafts.find(d=>d.entryId===activeId) || drafts[0]);
  const last=state.log.find(item=>item.note.trim() && !item.recovered);
- const reminder=last ? `<aside class="note reminder"><strong>${tr('Next time','В следующий раз')} · ${titleOf(last)}</strong><p>${esc(last.note)}</p></aside>` : '';
+ const reminder=last ? `<aside class="note reminder" aria-labelledby="reminder-title"><strong id="reminder-title">${tr('Your next step','Ваш следующий шаг')} · ${titleOf(last)}</strong><p>${esc(last.note)}</p></aside>` : '';
  otherDrafts=drafts.filter(d=>d.entryId!==activeId);
  const unsaved=drafts.some(d=>pending.has(d.entryId));
  const r=state.run, c=r?get(r.id):pick();
  const actions=r
   ? btn(tr('Resume →','Продолжить →'),'resume()','cta')+btn(tr('Choose an exercise','Выбрать упражнение'),'library()')
   : nextStep(c);
- show(`<section class="hero"><div><div class="meta">${r?tr('Resume · ','Продолжить · ')+esc(c.title):firstStepLabel}</div>
+ show(`${reminder}<section class="hero"><div><div class="meta">${r?tr('Resume · ','Продолжить · ')+esc(c.title):firstStepLabel}</div>
  <h1>${r?tr('Ready to pick up where you left off?','Продолжим рисунок?'):esc(c.steps[0])}</h1>
  <p>${r?esc(c.steps[r.step]):tr('Use paper or your favorite drawing app.','Рисуйте на бумаге или в любимом приложении.')}</p>
  <div class="row">${actions}</div></div>
  ${document.querySelector('#drawing').innerHTML}</section>
  ${unsaved?'<p role="status">'+tr('Unsaved drafts are only in this tab. Retry before closing it.','Несохранённые черновики есть только в этой вкладке. Повторите сохранение перед закрытием.')+'</p>'+btn(tr('Retry saving drafts','Повторить сохранение черновиков'),'retryDrafts()','out'):''}
  ${otherDrafts.map((d,i)=>btn(tr("Resume · ","Продолжить · ")+titleOf(d),"openOther("+i+")","out")).join("")}
- ${reminder}
  <h2>${tr('What’s getting in the way?','Что мешает рисовать?')}</h2><div class="grid">${needs.map((n,i)=>btn(`<small>0${i+1} &nbsp; ↗</small>${n}`,'chooseNeed('+i+')','tile')).join('')}</div>`,0);
 }
 function retryDrafts(){
